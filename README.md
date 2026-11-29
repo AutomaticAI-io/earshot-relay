@@ -94,6 +94,15 @@ Or install it as a Claude Code plugin, which asks for your relay URL and token o
 
 For agent hooks (speak when Claude Code needs you, or when it finishes), see [examples/](examples) and read the warning there: **hook examples send a slice of agent text to your bucket, so use a private bucket.**
 
+### Scoped agent instructions
+
+Generate copyable provider-neutral instructions or explicitly install a reviewed,
+versioned data-only skill with `earshot-relay agent-kit`. It uses existing CLI
+commands, protected scoped credential references (never tokens in the kit), and
+a bounded send/receipt check. No auto-downloads, native plugins or profile defaults.
+See [Scoped agent kit](docs/agent-kit.md) for provenance, installation, upgrades,
+privacy, alarm authorization and per-agent revocation.
+
 ### Hermes
 
 [Hermes](https://hermes-agent.nousresearch.com/docs/) agents get two opt-in paths: the relay's MCP server (the agent calls `say` when it decides to speak) and a final-reply hook that speaks every reply on allowed surfaces. With Hermes installed and the token in the profile's `.env`:

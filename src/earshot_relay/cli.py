@@ -413,13 +413,19 @@ def build_parser() -> argparse.ArgumentParser:
     sp.set_defaults(fn=cmd_doctor)
 
     sub.add_parser("mcp", help="run a stdio MCP server backed by the relay's HTTP API").set_defaults(fn=cmd_mcp)
+    from .agent_kit import install as install_agent_kit
+    install_agent_kit(sub)
     from .admin import install as install_admin
     install_admin(sub)
     return p
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
+    argv = sys.argv[1:] if argv is None else argv
+    parser = build_parser()
+    if argv[:1] == ["agent-kit"]:
+        parser.error = lambda message: parser.exit(2, "earshot-relay: invalid agent kit arguments\n")
+    args = parser.parse_args(argv)
     from .client import ClientError
 
     try:
