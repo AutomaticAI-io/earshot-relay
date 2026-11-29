@@ -7,6 +7,8 @@ Redaction, capping and the HTTP call happen on the worker.
 
 from __future__ import annotations
 
+import base64
+import json
 import logging
 import queue
 import re
@@ -30,11 +32,36 @@ SESSION_MEMORY = 64
 _TAG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$")
 
 
+def _webhook_route(chat_id: str) -> str:
+    """The route a webhook session's chat id names, or "" when it cannot be read.
+
+    Hermes gives every webhook delivery its own chat id (``webhook:v2:<base64url
+    [profile, route, delivery_id]>``; legacy ``webhook:<route>:<delivery>``), so per-chat
+    opt-in could never stick there: webhook chats key by route instead.
+    """
+    chat_id = (chat_id or "").strip()
+    if chat_id.startswith("webhook:v2:"):
+        token = chat_id[len("webhook:v2:"):]
+        try:
+            parts = json.loads(base64.urlsafe_b64decode(token + "=" * (-len(token) % 4)))
+            return str(parts[1]).strip()
+        except Exception:
+            return ""
+    if chat_id.startswith("webhook:"):
+        parts = chat_id.split(":", 2)
+        if len(parts) > 1:
+            return parts[1].strip()
+    return ""
+
+
 def chat_key(platform: str, chat_id: str) -> str:
-    """One key per conversation: platform:chat_id; every local surface of a profile is local:-."""
+    """One key per conversation: platform:chat_id; every local surface of a profile is local:-,
+    and webhook turns key by route (their per-delivery chat ids could never be opted in)."""
     platform = (platform or "").strip().lower()
     if platform in LOCAL_SURFACES:
         return "local:-"
+    if platform == "webhook":
+        return f"webhook:{_webhook_route(chat_id) or '-'}"
     return f"{platform}:{(chat_id or '').strip() or '-'}"
 
 

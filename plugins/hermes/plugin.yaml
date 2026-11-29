@@ -16,7 +16,6 @@ provides_tools:
   - earshot_say
 provides_hooks:
   - post_llm_call
-provides_middleware: []
 requires_env:
   - name: EARSHOT_API_URL
     description: "Base URL of your earshot-relay, e.g. https://relay.example.com (no trailing path)"
@@ -40,7 +39,7 @@ config_schema:
     type: list
     default: []
     label: "Chats opted in by config"
-    description: "Extra opted-in chats as platform:chat_id (telegram:123456789). Local CLI, TUI and Desktop sessions share the key local:-. /earshot on adds the current chat without editing config."
+    description: "Extra opted-in chats as platform:chat_id (telegram:123456789). Local CLI, TUI and Desktop sessions share the key local:-. Webhook turns key by route: webhook:<route> (per-delivery chat ids could never be listed). /earshot on adds the current chat without editing config."
   max_chars:
     type: int
     default: 1500

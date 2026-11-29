@@ -62,7 +62,8 @@ A reply is spoken only when all of these hold:
 3. The chat was opted in with `/earshot on`, or is listed in `chats` as `platform:chat_id`.
 
 Cron, subagent and kanban-worker turns are never spoken, even if listed. Webhook and API-server
-turns are off the default list; add `webhook` to `platforms` and opt the route in to speak them. A fresh install with no
+turns are off the default list; add `webhook` to `platforms` and list the route under `chats` as
+`webhook:<route>` (Hermes mints a fresh chat id per delivery, so webhook opt-in is per route). A fresh install with no
 opted-in chat sends nothing.
 
 Before anything leaves the machine the reply goes through Hermes's own secret scrubber at its

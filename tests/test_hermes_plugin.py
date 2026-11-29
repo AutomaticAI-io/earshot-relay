@@ -338,3 +338,36 @@ def test_unbound_session_context_falls_back_to_the_opted_in_session(env, monkeyp
                                platform="discord")
     assert speaker_of(ctx).drain()
     assert len(messages(env)) == 1
+
+
+# ---- webhook: opt-in is per route (Hermes mints a per-delivery chat id) ------------------------
+
+def webhook_chat_id(route: str, delivery: str = "d1", profile: str = "default") -> str:
+    """The id shape Hermes's webhook adapter builds (gateway/platforms/webhook.py)."""
+    import base64
+    token = base64.urlsafe_b64encode(
+        json.dumps((profile, route, delivery), separators=(",", ":")).encode()).decode().rstrip("=")
+    return f"webhook:v2:{token}"
+
+
+def test_webhook_route_opt_in(env, monkeypatch):
+    _, ctx = setup({"platforms": ["webhook"], "chats": ["webhook:builds"]})
+    monkeypatch.setenv("HERMES_SESSION_CHAT_ID", webhook_chat_id("builds"))
+    turn(ctx, "build is green", platform="webhook", turn_id="wh1")
+    # A fresh delivery id on the same route is still the same opted-in chat.
+    monkeypatch.setenv("HERMES_SESSION_CHAT_ID", webhook_chat_id("builds", delivery="d2"))
+    turn(ctx, "build is green again", platform="webhook", turn_id="wh2")
+    # Another route of the same platform is not spoken.
+    monkeypatch.setenv("HERMES_SESSION_CHAT_ID", webhook_chat_id("alerts"))
+    turn(ctx, "alert fired", platform="webhook", turn_id="wh3")
+    assert speaker_of(ctx).drain()
+    assert len(messages(env)) == 2
+
+
+def test_chat_key_webhook_routes():
+    from importlib import import_module
+    sp = import_module(load_plugin().__name__ + ".speaker")
+    assert sp.chat_key("webhook", webhook_chat_id("builds")) == "webhook:builds"
+    assert sp.chat_key("webhook", "webhook:builds:delivery1") == "webhook:builds"  # legacy spelling
+    assert sp.chat_key("webhook", "") == "webhook:-"
+    assert sp.chat_key("webhook", "webhook:v2:not-valid-base64!!!") == "webhook:-"
