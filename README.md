@@ -74,6 +74,8 @@ Retrying a send? Pass an `Idempotency-Key` header (CLI: `--idempotency-key`): th
 
 The full contract is [openapi.yaml](openapi.yaml); a readable version is [docs/api.md](docs/api.md).
 
+Protected scoped-speaker enrollment is documented in [docs/device-pairing.md](docs/device-pairing.md): an owner-approved, key-bound five-minute exchange consuming an already provisioned reader handoff. This is a local relay candidate, not a released Android setup flow.
+
 ### Speech
 
 By default the text goes to the bucket as a `.say` object and the **phone's own Android text-to-speech** speaks it. Optionally point the relay at any OpenAI-compatible `/audio/speech` server and it will synthesize audio itself (`"speech": "server"`), with a 700 ms lead-in so the start of the sentence is not swallowed. See [docs/tts.md](docs/tts.md), which also covers ElevenLabs and local OpenAI-compatible voices. A server TTS failure returns an error; it never silently falls back to the phone's voice.

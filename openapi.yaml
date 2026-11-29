@@ -428,6 +428,250 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /v1/pairing/challenge:
+    post:
+      tags:
+      - pairing
+      summary: Challenge
+      description: Key-proof pairing protocol; no bearer fallback. See docs/device-pairing.md. Requires
+        the independently trusted configured HTTPS origin; redirects are forbidden.
+      operationId: challenge_v1_pairing_challenge_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              properties:
+                version:
+                  const: pairing.v1
+                session:
+                  type: string
+                  pattern: ^[A-Za-z0-9_-]{43}$
+              additionalProperties: false
+              type: object
+              required:
+              - version
+              - session
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+  /v1/pairing/claim:
+    post:
+      tags:
+      - pairing
+      summary: Claim
+      description: Key-proof pairing protocol; no bearer fallback. See docs/device-pairing.md. Requires
+        the independently trusted configured HTTPS origin; redirects are forbidden.
+      operationId: claim_v1_pairing_claim_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              properties:
+                version:
+                  const: pairing.v1
+                session:
+                  type: string
+                  pattern: ^[A-Za-z0-9_-]{43}$
+                signing_key:
+                  type: string
+                  pattern: ^[A-Za-z0-9_-]{43}$
+                encryption_key:
+                  type: string
+                  pattern: ^[A-Za-z0-9_-]{43}$
+                signature:
+                  type: string
+                  pattern: ^[A-Za-z0-9_-]{86}$
+              additionalProperties: false
+              type: object
+              required:
+              - version
+              - session
+              - signing_key
+              - encryption_key
+              - signature
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+  /v1/pairing/redeem:
+    post:
+      tags:
+      - pairing
+      summary: Redeem
+      description: Key-proof pairing protocol; no bearer fallback. See docs/device-pairing.md. Requires
+        the independently trusted configured HTTPS origin; redirects are forbidden.
+      operationId: redeem_v1_pairing_redeem_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              properties:
+                version:
+                  const: pairing.v1
+                session:
+                  type: string
+                  pattern: ^[A-Za-z0-9_-]{43}$
+                fingerprint:
+                  type: string
+                  pattern: ^(?:[0-9a-f]{4}-){7}[0-9a-f]{4}$
+                signature:
+                  type: string
+                  pattern: ^[A-Za-z0-9_-]{86}$
+              additionalProperties: false
+              type: object
+              required:
+              - version
+              - session
+              - fingerprint
+              - signature
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+  /v1/speaker-test/send:
+    post:
+      tags:
+      - pairing
+      summary: Send Test
+      description: Key-proof pairing protocol; no bearer fallback. See docs/device-pairing.md. Requires
+        the independently trusted configured HTTPS origin; redirects are forbidden.
+      operationId: send_test_v1_speaker_test_send_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              properties:
+                version:
+                  const: speaker-test.v1
+                device:
+                  type: string
+                  pattern: ^[a-z0-9][a-z0-9_-]{0,63}$
+                enrollment:
+                  type: string
+                  pattern: ^[A-Za-z0-9_-]{43}$
+                request_id:
+                  type: string
+                  pattern: ^[0-9a-f]{32}$
+                signature:
+                  type: string
+                  pattern: ^[A-Za-z0-9_-]{86}$
+              additionalProperties: false
+              type: object
+              required:
+              - version
+              - device
+              - enrollment
+              - request_id
+              - signature
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+  /v1/speaker-test/report:
+    post:
+      tags:
+      - pairing
+      summary: Test Report
+      description: Key-proof pairing protocol; no bearer fallback. See docs/device-pairing.md. Requires
+        the independently trusted configured HTTPS origin; redirects are forbidden.
+      operationId: test_report_v1_speaker_test_report_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              properties:
+                version:
+                  const: speaker-test.v1
+                device:
+                  type: string
+                  pattern: ^[a-z0-9][a-z0-9_-]{0,63}$
+                enrollment:
+                  type: string
+                  pattern: ^[A-Za-z0-9_-]{43}$
+                request_id:
+                  type: string
+                  pattern: ^[0-9a-f]{32}$
+                status:
+                  enum:
+                  - detected
+                  - started
+                  - finished
+                  - skipped
+                  - failed
+                signature:
+                  type: string
+                  pattern: ^[A-Za-z0-9_-]{86}$
+              additionalProperties: false
+              type: object
+              required:
+              - version
+              - device
+              - enrollment
+              - request_id
+              - status
+              - signature
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+  /v1/speaker-test/result:
+    post:
+      tags:
+      - pairing
+      summary: Test Result
+      description: Key-proof pairing protocol; no bearer fallback. See docs/device-pairing.md. Requires
+        the independently trusted configured HTTPS origin; redirects are forbidden.
+      operationId: test_result_v1_speaker_test_result_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              properties:
+                version:
+                  const: speaker-test.v1
+                device:
+                  type: string
+                  pattern: ^[a-z0-9][a-z0-9_-]{0,63}$
+                enrollment:
+                  type: string
+                  pattern: ^[A-Za-z0-9_-]{43}$
+                request_id:
+                  type: string
+                  pattern: ^[0-9a-f]{32}$
+                signature:
+                  type: string
+                  pattern: ^[A-Za-z0-9_-]{86}$
+              additionalProperties: false
+              type: object
+              required:
+              - version
+              - device
+              - enrollment
+              - request_id
+              - signature
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
   /v1/beacons/{beacon_token}:
     post:
       tags:

@@ -101,5 +101,7 @@ Never place tokens in spoken content, field names, filenames or error reports.
 These checks are an application authorization boundary, not storage IAM. Anyone
 with the writer key or same-user access to relay files can bypass it. A relay
 still uses its configured writer and bucket; this feature does not provision
-bucket policies, phone access or provider credentials. Provisioning, phone
-pairing, external verification and deployment are outside these adapter changes.
+bucket policies or provider credentials. Protected speaker pairing is the
+separate [pairing.v1 protocol](device-pairing.md), consuming an already provisioned
+reader handoff; it does not change this scoped sender contract. External
+verification and deployment remain outside these adapter changes.

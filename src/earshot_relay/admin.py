@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import getpass
+import json
 import os
 import sys
 import warnings
@@ -53,6 +54,17 @@ def command(args):
                               publish_id=publish)
             elif args.admin_command == "revoke":
                 control.revoke(owner, args.principal)
+            elif args.admin_command.startswith("pair-"):
+                from .pairing import Pairing
+                pairing = Pairing(control)
+                if args.admin_command == "pair-start":
+                    print(json.dumps(pairing.start(owner, args.device, args.channel)), flush=True)
+                elif args.admin_command == "pair-inspect":
+                    print(json.dumps(pairing.inspect(owner, args.session)), flush=True)
+                elif args.admin_command == "pair-approve":
+                    pairing.approve(owner, args.session, args.fingerprint, args.reader_handoff)
+                elif args.admin_command == "pair-revoke":
+                    pairing.revoke(owner, args.device)
         return 0
     except (Exception, getpass.GetPassWarning):
         print("earshot-relay: administration failed", file=sys.stderr)
@@ -86,6 +98,17 @@ def install(sub):
     create.add_argument("--pushover", action="store_true")
     revoke = commands.add_parser("revoke")
     revoke.add_argument("principal")
-    for parser in (init, create, revoke):
+    start = commands.add_parser("pair-start", help="create a five-minute nonauthorizing speaker locator")
+    start.add_argument("--device", required=True)
+    start.add_argument("--channel", action="append", required=True, help="explicit control channel ID")
+    inspect = commands.add_parser("pair-inspect", help="show the authenticated transcript for comparison")
+    inspect.add_argument("session")
+    approve = commands.add_parser("pair-approve", help="approve the exact compared transcript using a protected reader handoff")
+    approve.add_argument("session")
+    approve.add_argument("--fingerprint", required=True, help="fingerprint compared on both trusted displays")
+    approve.add_argument("--reader-handoff", required=True, help="EARS-65 protected version-1 reader file")
+    revoke_device = commands.add_parser("pair-revoke", help="permanently disable this device's pairing and test capability")
+    revoke_device.add_argument("device")
+    for parser in (init, create, revoke, start, inspect, approve, revoke_device):
         parser.add_argument("--owner-fd", help="read owner credential from this protected descriptor")
         parser.set_defaults(fn=command)
