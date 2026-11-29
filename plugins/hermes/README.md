@@ -61,7 +61,8 @@ A reply is spoken only when all of these hold:
    email, ntfy, matrix, cli, tui, local).
 3. The chat was opted in with `/earshot on`, or is listed in `chats` as `platform:chat_id`.
 
-Cron turns and subagent turns are never spoken, even if listed. A fresh install with no
+Cron, subagent and kanban-worker turns are never spoken, even if listed. Webhook and API-server
+turns are off the default list; add `webhook` to `platforms` and opt the route in to speak them. A fresh install with no
 opted-in chat sends nothing.
 
 Before anything leaves the machine the reply goes through Hermes's own secret scrubber at its

@@ -21,7 +21,9 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_PLATFORMS = ("telegram", "discord", "slack", "signal", "whatsapp", "email", "ntfy",
                      "matrix", "cli", "tui", "local")
-NEVER_PLATFORMS = frozenset({"cron", "subagent", "kanban", "tool", "api_server", "webhook"})
+# Automated turns nobody is waiting on in a chat. webhook and api_server are not here: they are
+# simply off the default platform list, so an operator can opt a webhook route in on purpose.
+NEVER_PLATFORMS = frozenset({"cron", "subagent", "kanban", "tool"})
 LOCAL_SURFACES = frozenset({"", "cli", "tui", "desktop", "local"})
 QUEUE_MAX = 16
 SESSION_MEMORY = 64
