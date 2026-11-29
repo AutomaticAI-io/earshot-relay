@@ -7,6 +7,12 @@ earshot-relay. Two opt-in paths, usable on their own:
   speak and `receipt` to check what the phone did.
 - **Path B — final-reply hook.** A shell hook speaks a slice of every final reply on allowed surfaces. Off until you
   install it.
+- **Path C — the native plugin** ([`plugins/hermes`](../plugins/hermes/README.md), new on 2026-11-29). An
+  `earshot_say` tool, a reply speaker you turn on per chat with `/earshot on`, `/earshot test|status|pause|resume`
+  and a bundled skill. It replaces Path B: per-chat opt-in instead of a platform list, Hermes's own redaction,
+  background sending, no shell, jq or Linux-only parts. Run one speaker per profile (C or B, not both).
+  Tested on a self-hosted ntfy gateway, the webhook gateway and the CLI with emulator receipts
+  ([evidence](verification/ears-55-hermes-plugin.md)); Telegram is untested with the plugin.
 
 Both paths store text in **your own bucket as a plain object**: anyone who can read the bucket can read it. Use a
 private bucket.
