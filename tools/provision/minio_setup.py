@@ -40,6 +40,8 @@ def validate_spec(spec):
         raise Refusal("bucket must be earshot-<workspace> and a valid bucket name")
     if not isinstance(channels, list) or not channels or any(not isinstance(c, str) or not CHANNEL.fullmatch(c) for c in channels) or len(set(channels)) != len(channels):
         raise Refusal("channels must be unique app channel names")
+    if "replies" in channels:
+        raise Refusal("replies is reserved for the private delivery route, not ordinary followed channels")
     if not any(channel != "alarm" for channel in channels):
         raise Refusal("at least one non-alarm channel is required by the relay")
     if not isinstance(readers, dict) or not readers:

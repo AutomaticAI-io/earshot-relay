@@ -1,6 +1,7 @@
 """Supported trusted-administration model and unprivileged role boundaries."""
 import json
 import os
+import secrets
 import signal
 
 import pytest
@@ -154,3 +155,76 @@ def test_deleting_local_handoff_is_not_provider_revocation(fixture):
     assert mc("admin", "user", "disable", "fixture", reader["access_key"]).returncode == 0
     deny(lambda: client.get_object(Bucket=reader["bucket"], Key="phone/retained"))
     assert not path.exists()
+
+
+@pytest.mark.parametrize("channels,grants", [(["replies"], ["replies"]), (["phone", "replies"], ["replies"]), (["replies", "phone"], ["replies"]), (["phone", "replies"], ["phone"])])
+def test_reserved_replies_refused_offline_and_before_apply_secret_or_provider(tmp_path, monkeypatch, channels, grants):
+    specfile, state = tmp_path / "spec.json", tmp_path / "no-state"
+    spec = manifest("reserved")
+    spec["channels"], spec["readers"] = channels, {"speaker": grants}
+    write_json(specfile, spec)
+    adminfile = tmp_path / "admin-must-not-be-opened"
+    os.mkfifo(adminfile, 0o600)
+    for mode in ([], ["--plan"], ["--apply", "--exclusive-admin"]):
+        result = cli("--spec", specfile, *mode, "--endpoint", "http://127.0.0.1:1", "--admin-file", adminfile, "--state-dir", state)
+        assert result.returncode != 0 and "replies is reserved" in result.stderr
+        assert not state.exists()
+    # Make secret reads, state writes and provider construction fail if validation reaches them.
+    def forbidden(*args, **kwargs):
+        pytest.fail("reserved-channel validation reached a side-effect boundary")
+    monkeypatch.setattr(setup, "protected_file", forbidden)
+    monkeypatch.setattr(setup, "private_dir", forbidden)
+    monkeypatch.setattr(setup, "Minio", forbidden)
+    assert setup.main(["--spec", str(specfile), "--apply", "--exclusive-admin", "--endpoint", "http://127.0.0.1:1", "--admin-file", str(adminfile), "--state-dir", str(state)]) == 1
+    assert not state.exists()
+
+
+def test_self_service_child_is_parent_bounded_and_parent_disable_revokes_it(fixture):
+    f = fixture
+    specfile, state = f["dir"] / "spec.json", f["dir"] / "state"
+    spec = manifest("selfservice")
+    spec["channels"], spec["readers"] = ["phone"], {"speaker": ["phone"]}
+    write_json(specfile, spec)
+    assert run_apply(f, specfile, state).returncode == 0
+    writer = json.loads((state / "writer.json").read_text())
+    reader = json.loads((state / "reader-speaker.json").read_text())
+    cfg = f["dir"] / "writer-self-service"
+    cfg.mkdir(mode=0o700)
+    parent = setup.Minio(f["endpoint"], writer, cfg)
+    broad = cfg / "broad-session.json"
+    write_json(broad, {"Version": "2012-10-17", "Statement": [{"Effect": "Allow", "Action": ["s3:*"], "Resource": ["*"]}]})
+    # A writer may mint its OWN child, but not one belonging to a reader.
+    with pytest.raises(setup.Refusal):
+        parent.mc(["admin", "user", "svcacct", "add", "setup", reader["access_key"], "--policy", str(broad)])
+    created = parent.mc(["admin", "user", "svcacct", "add", "setup", writer["access_key"], "--policy", str(broad)])
+    assert created.get("accessKey") and created.get("secretKey"), "provider did not return child credentials"
+    child = {"access_key": created["accessKey"], "secret_key": created["secretKey"]}
+    client = s3(f["endpoint"], child)
+    admin = s3(f["endpoint"], f["admin"])
+    bucket = spec["bucket"]
+    other_bucket = "earshot-child-other-" + secrets.token_hex(4)
+    admin.create_bucket(Bucket=other_bucket)
+    admin.put_object(Bucket=other_bucket, Key="phone/foreign", Body=b"other-workspace")
+    admin.put_object(Bucket=bucket, Key="alarm/neighbor", Body=b"neighbor")
+    client.put_object(Bucket=bucket, Key="phone/child", Body=b"allowed")
+    assert admin.get_object(Bucket=bucket, Key="phone/child")["Body"].read() == b"allowed"
+    deny(lambda: client.get_object(Bucket=bucket, Key="phone/child"))
+    deny(lambda: client.list_objects_v2(Bucket=bucket, Prefix="phone/"))
+    deny(lambda: client.delete_object(Bucket=bucket, Key="phone/child"))
+    deny(lambda: client.get_object(Bucket=bucket, Key="alarm/neighbor"))
+    deny(lambda: client.put_object(Bucket=bucket, Key="alarm/neighbor", Body=b"denied"))
+    deny(lambda: client.get_object(Bucket=other_bucket, Key="phone/foreign"))
+    deny(lambda: client.list_objects_v2(Bucket=other_bucket, Prefix="phone/"))
+    deny(lambda: client.put_object(Bucket=other_bucket, Key="phone/foreign", Body=b"denied"))
+    # Conservative reapply inventories children but never removes them automatically.
+    retry = run_apply(f, specfile, state)
+    assert retry.returncode != 0 and "user has service accounts" in retry.stderr
+    assert not json.loads((state / "state.json").read_text())["complete"]
+    client.put_object(Bucket=bucket, Key="phone/still-active", Body=b"not-revoked-by-reapply")
+    mc = admin_mc(f)
+    assert mc("admin", "user", "disable", "fixture", writer["access_key"]).returncode == 0
+    deny(lambda: s3(f["endpoint"], writer).put_object(Bucket=bucket, Key="phone/parent-disabled", Body=b"denied"))
+    deny(lambda: client.put_object(Bucket=bucket, Key="phone/child-disabled", Body=b"denied"))
+    assert admin.get_object(Bucket=other_bucket, Key="phone/foreign")["Body"].read() == b"other-workspace"
+    for credentials in (writer, reader, child):
+        assert credentials["secret_key"] not in retry.stdout + retry.stderr
