@@ -1,0 +1,115 @@
+# Earshot for Hermes
+
+A native Hermes plugin that speaks agent messages on your Android phone through your own
+[earshot-relay](../../README.md) and S3-compatible bucket. The Earshot app plays them with
+the phone locked too.
+
+- **`earshot_say` tool**: the agent says a sentence on purpose ("tell me out loud when the
+  build is done") and can wait for the phone's playback receipt.
+- **Reply speaker** (`post_llm_call`): speaks a chat's final replies, only in the chats you
+  opt in with `/earshot on`. Off everywhere until then.
+- **`/earshot` command**: `on`, `off`, `test`, `status`, `pause`, `resume`.
+- **Bundled skill** `earshot:earshot-say`: when to speak and how to word receipts.
+
+Android only. You run the relay; nothing goes to a service of ours.
+
+## Install
+
+The plugin lives in this repository under `plugins/hermes`. Until it is in the Hermes plugin
+catalog, link it into a profile:
+
+```sh
+git clone https://github.com/delorenj/earshot-relay
+ln -s "$PWD/earshot-relay/plugins/hermes" ~/.hermes/plugins/earshot
+hermes plugins enable earshot
+```
+
+`hermes plugins enable` asks for two values and stores them in the profile's `.env`:
+
+| Variable | What |
+|---|---|
+| `EARSHOT_API_URL` | Your relay's base URL, e.g. `https://relay.example.com` |
+| `EARSHOT_API_TOKEN` | The relay's main token (`EARSHOT_RELAY_TOKEN` on the relay host) |
+
+The plugin reads them only through Hermes's profile secret scope. They never go in
+`plugin.yaml`, `config.yaml` or any file in this directory. Restart the gateway (or start a
+new CLI session) so it loads the plugin.
+
+## Use
+
+In the chat you want spoken (a Telegram DM, a Discord channel, the CLI):
+
+```
+/earshot on       this chat's replies are spoken from now on
+/earshot test     says a test sentence and waits up to 45 s for the receipt
+/earshot status   speaker state, this chat, the relay and the phone's last beacon
+/earshot off      stop speaking this chat
+/earshot pause    stop all Earshot speech from this profile (tool too); /earshot resume undoes it
+```
+
+`/earshot test` reports `finished` only when the phone sends receipts: set the app's
+**Optional HTTPS beacon endpoint** to the beacon URL the relay prints (`earshot-relay status`).
+
+Local surfaces (CLI, TUI, Desktop) share one opt-in: `/earshot on` in any of them covers all.
+
+## What is spoken, and what never is
+
+A reply is spoken only when all of these hold:
+
+1. The speaker is on (`enabled`, default on) and not paused.
+2. The turn's platform is in `platforms` (default: telegram, discord, slack, signal, whatsapp,
+   email, ntfy, matrix, cli, tui, local).
+3. The chat was opted in with `/earshot on`, or is listed in `chats` as `platform:chat_id`.
+
+Cron turns and subagent turns are never spoken, even if listed. A fresh install with no
+opted-in chat sends nothing.
+
+Before anything leaves the machine the reply goes through Hermes's own secret scrubber at its
+strongest setting (`ctx.redact_text(force=True)`), then it is cut to `max_chars` (default
+1500) at a sentence or word boundary. The relay strips markdown, emoji and URLs
+(`normalize`). Each reply is sent once (an `Idempotency-Key` from the turn id).
+
+## Settings
+
+`hermes plugins config earshot`, or under `plugins.entries.earshot.settings` in `config.yaml`:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `enabled` | `true` | Master switch for the reply speaker. Opt-in per chat still applies. |
+| `platforms` | see above | Platforms the speaker may use. |
+| `chats` | `[]` | Extra opted-in chats, `platform:chat_id` (`local:-` for CLI/TUI/Desktop). |
+| `max_chars` | `1500` | Longest spoken reply, 50 to 4000. |
+| `channel` | `""` | Relay channel; empty uses the relay default. |
+| `tag` | `hermes` | Relay hygiene tag. |
+| `coalesce_window_s` | `0` | Above 0, the relay holds a reply this long and plays only the latest one for the tag. |
+
+## Disclosure
+
+- **Network:** the final reply text of opted-in chats, and whatever the agent passes to
+  `earshot_say`, is sent over HTTP(S) to the relay URL you configured, and the relay writes it
+  into your bucket as a plain text object anyone who can read that bucket can read. Use a
+  private bucket. `/earshot status` and `/earshot test` also read the relay's status and
+  receipts.
+- **Credentials:** the relay token is read from the profile's secret scope on each send and
+  held only in memory. It is sent only to the relay URL; Hermes's credentialed opener drops it
+  on a redirect to another origin.
+- **Background work:** one daemon thread per profile sends queued replies, so a slow or down
+  relay never delays a reply. At most 16 replies wait; more are dropped and logged.
+- **Stored data:** the opted-in chat list, the pause flag and the sessions where `/earshot on`
+  ran live in the plugin's own state under `<HERMES_HOME>/plugin-data/`.
+- No telemetry, no shell commands, no self-updating, no other files read.
+
+## Do not run it next to another Earshot speaker
+
+Run one speaker per profile. This plugin replaces the shell hook from the Earshot Hermes recipe
+(`examples/hermes/earshot-say.sh`) and the operator edition's Holocene mirror; with either
+of them on as well, every reply plays twice. The MCP path (`mcp__earshot__say`) can stay
+configured, but an agent that calls both `mcp__earshot__say` and `earshot_say` speaks twice.
+
+## Limits
+
+- Hermes fires `post_llm_call` before the platform delivers the reply, so a spoken reply is
+  not proof the chat message arrived.
+- A receipt records what the phone did (device playback), never that a person heard it.
+- Tested with Hermes 0.23.4. See `docs/verification/ears-55-hermes-plugin.md` for what was
+  run on which gateways.

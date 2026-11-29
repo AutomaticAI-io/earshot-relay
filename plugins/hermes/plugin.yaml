@@ -1,0 +1,63 @@
+name: earshot
+version: "0.1.0"
+manifest_version: 2
+api_version: 1
+description: >-
+  Speak Hermes replies on your Android phone through your own earshot-relay and bucket.
+  An earshot_say tool, a bundled skill, and an opt-in final-reply speaker: off until you
+  run /earshot on in a chat, never for cron or subagent turns, redacted and length-capped,
+  sent in the background. /earshot test waits for the phone's playback receipt.
+author: AutomaticAI
+license: MIT
+homepage: https://github.com/delorenj/earshot-relay/tree/main/plugins/hermes
+tags: [voice, android, notifications, tts, relay]
+requires_hermes: ">=0.23.4"
+provides_tools:
+  - earshot_say
+provides_hooks:
+  - post_llm_call
+provides_middleware: []
+requires_env:
+  - name: EARSHOT_API_URL
+    description: "Base URL of your earshot-relay, e.g. https://relay.example.com (no trailing path)"
+    url: "https://github.com/delorenj/earshot-relay#quick-start"
+  - name: EARSHOT_API_TOKEN
+    description: "The relay's main bearer token (EARSHOT_RELAY_TOKEN on the relay host)"
+    url: "https://github.com/delorenj/earshot-relay#quick-start"
+    secret: true
+config_schema:
+  enabled:
+    type: bool
+    default: true
+    label: "Reply speaker master switch"
+    description: "Off stops the reply speaker everywhere. On still speaks only the chats you opt in with /earshot on or list under chats."
+  platforms:
+    type: list
+    default: [telegram, discord, slack, signal, whatsapp, email, ntfy, matrix, cli, tui, local]
+    label: "Platforms the speaker may use"
+    description: "A turn on any other platform is never spoken. cron and subagent turns are never spoken, even if listed."
+  chats:
+    type: list
+    default: []
+    label: "Chats opted in by config"
+    description: "Extra opted-in chats as platform:chat_id (telegram:123456789). Local CLI, TUI and Desktop sessions share the key local:-. /earshot on adds the current chat without editing config."
+  max_chars:
+    type: int
+    default: 1500
+    label: "Longest spoken reply (characters)"
+    description: "Longer replies are cut at a sentence or word boundary and end with an ellipsis. 50 to 4000."
+  channel:
+    type: str
+    default: ""
+    label: "Relay channel"
+    description: "Empty uses the relay's default channel."
+  tag:
+    type: str
+    default: "hermes"
+    label: "Relay tag"
+    description: "Label sent with every message for the relay's coalesce and cooldown hygiene (letters, digits and . _ -)."
+  coalesce_window_s:
+    type: int
+    default: 0
+    label: "Coalesce window (seconds)"
+    description: "Above 0, the relay holds a reply this long and writes only the latest one for the tag, so a burst of turns plays once. 0 sends each reply."
