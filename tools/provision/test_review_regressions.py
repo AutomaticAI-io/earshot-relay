@@ -27,12 +27,12 @@ def test_validation_rejects_alarm_only_and_explicit_port_zero(tmp_path):
     write_json(specfile, bad)
     planned = cli("--spec", specfile)
     assert planned.returncode != 0 and "non-alarm" in planned.stderr
-    attempted = cli("--spec", specfile, "--apply", "--endpoint", "http://127.0.0.1:1", "--admin-file", adminfile, "--state-dir", state)
+    attempted = cli("--spec", specfile, "--apply", "--exclusive-admin", "--endpoint", "http://127.0.0.1:1", "--admin-file", adminfile, "--state-dir", state)
     assert attempted.returncode != 0 and "non-alarm" in attempted.stderr
     assert not state.exists()
     write_json(specfile, manifest("portzero"))
     for endpoint in ("http://127.0.0.1:0", "https://127.0.0.1:0", "https://[::1]:0", "http://127.0.0.1:"):
-        result = cli("--spec", specfile, "--apply", "--endpoint", endpoint, "--admin-file", adminfile, "--state-dir", state)
+        result = cli("--spec", specfile, "--apply", "--exclusive-admin", "--endpoint", endpoint, "--admin-file", adminfile, "--state-dir", state)
         assert result.returncode != 0 and "port must be" in result.stderr
         assert not state.exists()
     assert setup.endpoint_url("http://127.0.0.1:80") == "http://127.0.0.1:80"
@@ -59,7 +59,7 @@ def crash_script(f, specfile, state, injected):
 s=importlib.util.spec_from_file_location('setup',sys.argv[1]); m=importlib.util.module_from_spec(s);s.loader.exec_module(m)
 """ + injected + "\nsys.exit(m.main(sys.argv[2:]))\n")
     env = {"PATH": os.defpath + ":/usr/local/bin", "HOME": "/nonexistent", "PYTHONPATH": os.pathsep.join(p for p in sys.path if p and "site-packages" in p), "NO_PROXY": "*", "AWS_EC2_METADATA_DISABLED": "true"}
-    args = ["--spec", str(specfile), "--apply", "--endpoint", f["endpoint"], "--admin-file", str(f["adminfile"]), "--state-dir", str(state)]
+    args = ["--spec", str(specfile), "--apply", "--exclusive-admin", "--endpoint", f["endpoint"], "--admin-file", str(f["adminfile"]), "--state-dir", str(state)]
     process = subprocess.Popen([sys.executable, str(runner), str(HERE / "minio_setup.py"), *args], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env, start_new_session=True)
     return process
 
@@ -374,7 +374,7 @@ def test_preexisting_input_and_handoff_conflicts_have_no_provider_changes(fixtur
     admin_path = state / "writer.json"
     write_json(admin_path, f["admin"])
     original = admin_path.read_bytes()
-    result = cli("--spec", manifest_file, "--apply", "--endpoint", f["endpoint"], "--admin-file", admin_path, "--state-dir", state)
+    result = cli("--spec", manifest_file, "--apply", "--exclusive-admin", "--endpoint", f["endpoint"], "--admin-file", admin_path, "--state-dir", state)
     assert result.returncode != 0 and "collides" in result.stderr
     assert admin_path.read_bytes() == original and not (state / "state.json").exists()
     admin = s3(f["endpoint"], f["admin"])
@@ -384,7 +384,7 @@ def test_preexisting_input_and_handoff_conflicts_have_no_provider_changes(fixtur
         collision_path = state / reserved_name
         write_json(collision_path, f["admin"])
         original = collision_path.read_bytes()
-        result = cli("--spec", manifest_file, "--apply", "--endpoint", f["endpoint"], "--admin-file", collision_path, "--state-dir", state)
+        result = cli("--spec", manifest_file, "--apply", "--exclusive-admin", "--endpoint", f["endpoint"], "--admin-file", collision_path, "--state-dir", state)
         assert result.returncode != 0 and "collides" in result.stderr
         assert collision_path.read_bytes() == original
         collision_path.unlink()
@@ -407,7 +407,7 @@ def test_preexisting_input_and_handoff_conflicts_have_no_provider_changes(fixtur
     spec_collision = state / "reader-speaker.json"
     write_json(spec_collision, manifest("collision"))
     original = spec_collision.read_bytes()
-    result = cli("--spec", spec_collision, "--apply", "--endpoint", f["endpoint"], "--admin-file", f["adminfile"], "--state-dir", state)
+    result = cli("--spec", spec_collision, "--apply", "--exclusive-admin", "--endpoint", f["endpoint"], "--admin-file", f["adminfile"], "--state-dir", state)
     assert result.returncode != 0 and "collides" in result.stderr
     assert spec_collision.read_bytes() == original and not (state / "state.json").exists()
     spec_collision.unlink()
@@ -638,7 +638,7 @@ m.Minio.__init__=init
 sys.exit(m.main(sys.argv[3:]))
 """)
     env = {"PATH": os.defpath + ":/usr/local/bin", "HOME": "/nonexistent", "PYTHONPATH": os.pathsep.join(p for p in sys.path if p and "site-packages" in p), "SSLKEYLOGFILE": str(keylog), "AWS_EC2_METADATA_DISABLED": "true", "NO_PROXY": "*", "AWS_ACCESS_KEY_ID": "bad-fallback", "AWS_SECRET_ACCESS_KEY": "bad-fallback-secret", "AWS_ENDPOINT_URL_S3": "http://127.0.0.1:1", "HTTPS_PROXY": "http://127.0.0.1:1"}
-    args = ["--spec", str(specfile), "--apply", "--endpoint", f"https://127.0.0.1:{port}", "--admin-file", str(adminfile), "--state-dir", str(state)]
+    args = ["--spec", str(specfile), "--apply", "--exclusive-admin", "--endpoint", f"https://127.0.0.1:{port}", "--admin-file", str(adminfile), "--state-dir", str(state)]
     try:
         result = subprocess.run([sys.executable, str(runner), str(HERE / "minio_setup.py"), str(cert), *args], capture_output=True, text=True, env=env, timeout=30)
     finally:

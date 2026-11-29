@@ -362,7 +362,29 @@ def error_code(exc):
     return getattr(exc, "response", {}).get("Error", {}).get("Code", "")
 
 
-def apply(spec, endpoint, credentials, state_dir, input_paths):
+def require_private_binding(admin, bucket, state, marker_key, marker, save, *, fresh=False):
+    """Detect observed drift, not an atomic provider lock against administrators."""
+    from botocore.exceptions import ClientError
+    require_bucket_continuity(admin, bucket, state, save)
+    obj = admin.s3.get_object(Bucket=bucket, Key=marker_key)
+    if json.loads(obj["Body"].read()) != marker:
+        raise Refusal("bucket binding mismatch; refusing provider changes")
+    try:
+        admin.s3.get_bucket_policy(Bucket=bucket)
+    except ClientError as exc:
+        if error_code(exc) != "NoSuchBucketPolicy":
+            raise Refusal("cannot verify anonymous bucket policy") from None
+    else:
+        raise Refusal("bucket has a policy; private-only setup refuses to proceed")
+    if fresh and state.get("fresh_bucket_guard") and not fresh_bucket_has_only_marker(admin, bucket, marker_key):
+        state["progress"] = "fresh bucket contains unexpected objects"
+        save()
+        raise Refusal("fresh bucket contains unexpected objects; refusing identity issuance")
+
+
+def apply(spec, endpoint, credentials, state_dir, input_paths, *, exclusive_admin=False):
+    if not exclusive_admin:
+        raise Refusal("apply requires --exclusive-admin: ensure exclusive trusted bucket and IAM administration; this is not a provider lock")
     # Python's TLS contexts honor this inherited variable even with certificate verification enabled.
     os.environ.pop("SSLKEYLOGFILE", None)
     from botocore.exceptions import ClientError
@@ -449,26 +471,9 @@ def apply(spec, endpoint, credentials, state_dir, input_paths):
                 state["fresh_bucket_guard"] = True
                 state["progress"] = "bucket binding confirmed"
                 save()
-            try:
-                admin.s3.get_bucket_policy(Bucket=bucket)
-            except ClientError as exc:
-                if error_code(exc) != "NoSuchBucketPolicy":
-                    raise Refusal("cannot verify anonymous bucket policy") from None
-            else:
-                raise Refusal("bucket has a policy; private-only setup refuses to proceed")
-            if state.get("fresh_bucket_guard") and not fresh_bucket_has_only_marker(admin, bucket, marker_key):
-                state["progress"] = "fresh bucket contains unexpected objects"
-                save()
-                raise Refusal("fresh bucket contains unexpected objects; refusing identity issuance")
+            require_private_binding(admin, bucket, state, marker_key, marker, save, fresh=True)
             for label, identity in sorted(state["identities"].items(), key=lambda pair: pair[0] == "writer"):
-                require_bucket_continuity(admin, bucket, state, save)
-                obj = admin.s3.get_object(Bucket=bucket, Key=marker_key)
-                if json.loads(obj["Body"].read()) != marker:
-                    raise Refusal("bucket binding mismatch; refusing identity issuance")
-                if state.get("fresh_bucket_guard") and not fresh_bucket_has_only_marker(admin, bucket, marker_key):
-                    state["progress"] = "fresh bucket contains unexpected objects"
-                    save()
-                    raise Refusal("fresh bucket contains unexpected objects; refusing identity issuance")
+                require_private_binding(admin, bucket, state, marker_key, marker, save, fresh=True)
                 state["progress"] = "checking " + label
                 save()
                 expected = policy(bucket, identity["channels"], identity["reader"])
@@ -495,14 +500,7 @@ def apply(spec, endpoint, credentials, state_dir, input_paths):
                         state["progress"] = "attempted user missing for " + label
                         save()
                         raise Refusal("attempted user is missing; outcome or revocation unknown; refusing recreation")
-                    require_bucket_continuity(admin, bucket, state, save)
-                    obj = admin.s3.get_object(Bucket=bucket, Key=marker_key)
-                    if json.loads(obj["Body"].read()) != marker:
-                        raise Refusal("bucket binding mismatch; refusing identity issuance")
-                    if state.get("fresh_bucket_guard") and not fresh_bucket_has_only_marker(admin, bucket, marker_key):
-                        state["progress"] = "fresh bucket contains unexpected objects"
-                        save()
-                        raise Refusal("fresh bucket contains unexpected objects; refusing identity issuance")
+                    require_private_binding(admin, bucket, state, marker_key, marker, save, fresh=True)
                     identity["user_attempted"] = True
                     state["progress"] = "creating user for " + label
                     save()
@@ -523,17 +521,6 @@ def apply(spec, endpoint, credentials, state_dir, input_paths):
                 if not policies:
                     if identity["attachment_confirmed"] or identity["user_confirmed"]:
                         raise Refusal("confirmed policy attachment is missing; refusing to reattach")
-                    if not identity["reader"] and state.get("fresh_bucket_guard"):
-                        require_bucket_continuity(admin, bucket, state, save)
-                        obj = admin.s3.get_object(Bucket=bucket, Key=marker_key)
-                        if json.loads(obj["Body"].read()) != marker:
-                            raise Refusal("bucket binding mismatch; refusing identity issuance")
-                        if not fresh_bucket_has_only_marker(admin, bucket, marker_key):
-                            state["progress"] = "fresh bucket contains unexpected objects"
-                            save()
-                            raise Refusal("fresh bucket contains unexpected objects; refusing identity issuance")
-                        state["fresh_bucket_guard"] = False
-                        save()
                     try:
                         admin.client(identity).list_objects_v2(Bucket=bucket, Prefix=identity["channels"][0] + "/", MaxKeys=1)
                     except ClientError as exc:
@@ -543,6 +530,10 @@ def apply(spec, endpoint, credentials, state_dir, input_paths):
                         raise Refusal("user has unexpected effective permissions; refusing attachment")
                     state["progress"] = "attaching policy for " + label
                     save()
+                    require_private_binding(admin, bucket, state, marker_key, marker, save, fresh=True)
+                    if not identity["reader"] and state.get("fresh_bucket_guard"):
+                        state["fresh_bucket_guard"] = False
+                        save()
                     admin.attach(identity)
                     info = admin.user_info(identity["access_key"])
                     if not info or info.get("policyName") != identity["policy"]:
@@ -559,6 +550,7 @@ def apply(spec, endpoint, credentials, state_dir, input_paths):
                 else:
                     if not identity["reader"]:
                         raise Refusal("writer unexpectedly has list permission")
+            require_private_binding(admin, bucket, state, marker_key, marker, save)
             state["progress"] = "handoff files pending"
             save()
             outputs = preflight_outputs(state_dir, spec, endpoint, state, input_paths)
@@ -581,7 +573,10 @@ def apply(spec, endpoint, credentials, state_dir, input_paths):
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Plan by default; --apply provisions one new MinIO workspace bucket")
     parser.add_argument("--spec", required=True, help="JSON workspace specification")
-    parser.add_argument("--apply", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--plan", action="store_true", help="validate and print the offline plan (default)")
+    mode.add_argument("--apply", action="store_true")
+    parser.add_argument("--exclusive-admin", action="store_true", help="required for apply: attest exclusive trusted administration of this bucket and IAM during setup/recovery; not a provider lock")
     parser.add_argument("--endpoint")
     parser.add_argument("--admin-file", help="0600 JSON file containing access_key and secret_key")
     parser.add_argument("--state-dir", help="private directory for journal and handoffs")
@@ -590,15 +585,17 @@ def main(argv=None):
         with open(args.spec, encoding="utf-8") as f:
             spec = validate_spec(json.load(f))
         if not args.apply:
-            print(json.dumps({"mode": "plan", "provider": "minio", "spec": spec, "side_effects": False}, sort_keys=True))
+            print(json.dumps({"mode": "plan", "provider": "minio", "spec": spec, "side_effects": False, "requires_exclusive_trusted_administration": True}, sort_keys=True))
             return 0
+        if not args.exclusive_admin:
+            raise Refusal("apply requires --exclusive-admin: ensure exclusive trusted bucket and IAM administration; this is not a provider lock")
         if not args.endpoint or not args.admin_file or not args.state_dir:
             raise Refusal("apply requires --endpoint, --admin-file and --state-dir")
         endpoint = endpoint_url(args.endpoint)
         credentials = protected_file(args.admin_file)
         if not isinstance(credentials, dict) or set(credentials) != {"access_key", "secret_key"} or any(not isinstance(credentials[k], str) or not credentials[k] or "\n" in credentials[k] or "\r" in credentials[k] for k in credentials):
             raise Refusal("admin file must contain nonempty access_key and secret_key strings")
-        apply(spec, endpoint, credentials, args.state_dir, [args.spec, args.admin_file])
+        apply(spec, endpoint, credentials, args.state_dir, [args.spec, args.admin_file], exclusive_admin=args.exclusive_admin)
         print("apply complete; protected handoffs and recovery state are in the state directory")
         return 0
     except (Refusal, OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:

@@ -27,7 +27,7 @@ sys.exit(m.main(sys.argv[2:]))
     runner = f["dir"] / "unknown.py"
     runner.write_text(script)
     env = {"PATH": os.defpath + ":/usr/local/bin", "HOME": "/nonexistent", "PYTHONPATH": os.pathsep.join(p for p in sys.path if p and "site-packages" in p), "NO_PROXY": "*", "AWS_EC2_METADATA_DISABLED": "true"}
-    args = ["--spec", str(m), "--apply", "--endpoint", f["endpoint"], "--admin-file", str(f["adminfile"]), "--state-dir", str(state)]
+    args = ["--spec", str(m), "--apply", "--exclusive-admin", "--endpoint", f["endpoint"], "--admin-file", str(f["adminfile"]), "--state-dir", str(state)]
     p = subprocess.run([sys.executable, str(runner), str(HERE / "minio_setup.py"), *args], capture_output=True, text=True, env=env)
     assert p.returncode != 0 and "not complete" in p.stderr
     journal = json.loads((state / "state.json").read_text())

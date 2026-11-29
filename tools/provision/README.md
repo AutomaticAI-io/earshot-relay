@@ -34,14 +34,20 @@ Run from the repository root (or use the absolute script path):
 python tools/provision/minio_setup.py --spec /private/workspace.json
 ```
 
-This is an offline plan. It validates and prints the normalized spec; it does not read credentials, create a state directory, run `mc`, or contact a provider. There is no hidden auto-apply.
+This is an offline plan (`--plan` is also accepted explicitly and is mutually exclusive with `--apply`). It validates and prints the normalized spec plus the trusted-administration prerequisite; it does not read credentials, create a state directory, run `mc`, or contact a provider. There is no hidden auto-apply.
+
+## Supported administration model
+
+Apply (including reapply/recovery) requires `--exclusive-admin`. This is an **operator attestation**, not a provider lock: before using it, ensure no other administrator, automation, replication/import job, or application can create/replace this workspace bucket, change its binding/privacy, or modify the generated IAM users/policies during the operation. On fresh setup, allow no external object writes until successful handoff; on reapply, the already-issued put-only writer may continue writing its authorized channels. A state-directory lock serializes only processes sharing that directory; it does not coordinate independent state directories, hosts or provider consoles. Coordinate those operations yourself. Without the attestation the CLI refuses before reading admin credentials, creating state or contacting the provider. If exclusive trusted administration cannot be ensured, do not supply the flag; use the protected manual procedure instead.
+
+The isolation contract is between untrusted **writer, device-reader and anonymous roles**, including neighboring channels and other workspace buckets. Those roles must not be able to change IAM, a bucket policy, or the private binding. Provider administrators and the protected local operator are trusted: they already have authority to read data, grant arbitrary access or override IAM. This tool does not promise containment of a malicious/compromised administrator, concurrent privileged bucket replacement, provider authorization plugins, or later administrative drift. Control privileged access continuously after setup. Observed drift is still an error; the flag never bypasses any checks or authorizes existing-bucket adoption.
 
 ## Apply and handoff
 
 Put an admin credential JSON with exactly `access_key` and `secret_key` in an operator-owned, regular, single-link file with mode 0600 or stricter. Create it using your secret manager's protected file delivery, not shell arguments, environment variables, terminal output, a QR code or an agent prompt. Use a private parent directory. The tool does not fall back to AWS profiles, metadata, `mc` aliases, proxies or environment credentials.
 
 ```sh
-python tools/provision/minio_setup.py --spec /private/workspace.json --apply \
+python tools/provision/minio_setup.py --spec /private/workspace.json --apply --exclusive-admin \
   --endpoint https://minio.example.org --admin-file /private/admin.json \
   --state-dir /private/earshot-household
 ```
@@ -54,7 +60,7 @@ Each handoff is version 1 JSON with `provider`, `workspace`, `endpoint`, `region
 
 Rerunning the same spec, endpoint, admin file and state directory verifies existing binding, policies and users, preserves objects and credentials, and retains the same handoffs. A changed spec or endpoint is refused rather than reconciling permissions. A disabled, deleted, modified, or additionally privileged identity is refused rather than silently recreated/re-enabled. The tool cannot prove absence of external access granted to other identities, provider-side global plugins, or later administrative drift. Use a trusted, privately managed MinIO deployment and monitor policy changes.
 
-**Bucket continuity and concurrency limit:** On fresh setup, the CLI records MinIO's reported creation timestamp immediately after creation, checks it again around binding and before identity operations, checks that no visible objects, versions, delete markers or multipart uploads exist before binding, and rechecks for only its marker before issuing identities until writer policy attachment starts. It also checks the recorded timestamp and marker on reapply. These checks detect common replacements; they are not a provider-issued immutable bucket identity or transaction. MinIO's creation timestamp can have coarse resolution and can collide, the marker can be copied, and a privileged actor can replace or modify a bucket between any checks (including after the last check). Even the first timestamp read follows creation and has a race. Therefore arbitrary privileged concurrent deletion/recreation or writes cannot be proven safe by this CLI, and the cross-workspace non-adoption criterion is **not fully met under that threat model**. Operators must ensure exclusive trusted administration of the bucket and IAM throughout setup and recovery, prevent external writes until handoff, and continuously control privileged provider access afterwards. If those assumptions cannot be guaranteed, do not use this automatic path.
+**Bucket continuity and drift checks:** On fresh setup, the CLI records MinIO's reported creation timestamp immediately after creation, checks it around binding and before identity operations, checks that no visible objects, versions, delete markers or multipart uploads exist before binding, and rechecks for only its marker before each new user and each reader/writer policy attachment until writer attachment starts. Binding, creation time and private bucket policy are checked before every attachment and again before handoff. They are checked on reapply too; unbound interrupted buckets are never adopted, even if a marker exists. These are useful drift checks under the supported trusted-administration model, **not an immutable bucket identity, provider transaction or defense against arbitrary privileged concurrency**. Timestamps can collide, a privileged actor can copy the marker, and a change can happen after any check. No sequence of S3 checks can atomically join a bucket's lifetime with MinIO IAM attachment. A detected change refuses further work without deleting data or undoing earlier grants; a nonzero exit does not mean earlier credentials are inert. Investigate and revoke any issued identities through the provider when necessary. Do not try to make concurrent provider-admin replacement safe by adding more checks, or infer an isolation failure by granting an administrator powers that the scoped roles do not have.
 
 ## Failure and revocation
 
@@ -78,7 +84,8 @@ Unit plan checks do not require Docker. The integration tests start disposable u
 export EARSHOT_MINIO_TESTS=1 AWS_EC2_METADATA_DISABLED=true NO_PROXY='*'
 pytest -q -p no:cacheprovider --basetemp /private/scratch/ears65-test \
   tools/provision/test_minio_setup.py tools/provision/test_extra.py \
-  tools/provision/test_revocation.py tools/provision/test_review_regressions.py
+  tools/provision/test_revocation.py tools/provision/test_review_regressions.py \
+  tools/provision/test_supported_model.py
 ```
 
 The test command requires an unused basetemp path; pytest removes that path at startup. It retains private fixture files (including throwaway credentials) under that path after the run, so remove only that test run's scratch directory when finished. Without `EARSHOT_MINIO_TESTS=1`, Docker tests skip rather than using any alternate provider.

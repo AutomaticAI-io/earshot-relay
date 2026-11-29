@@ -89,7 +89,7 @@ def fixture(tmp_path):
 
 def run_apply(f, m, state):
     assert re.fullmatch(r"http://127\.0\.0\.1:\d{1,5}", f["endpoint"])
-    return cli("--spec", m, "--apply", "--endpoint", f["endpoint"], "--admin-file", f["adminfile"], "--state-dir", state)
+    return cli("--spec", m, "--apply", "--exclusive-admin", "--endpoint", f["endpoint"], "--admin-file", f["adminfile"], "--state-dir", state)
 
 
 def deny(fn):
@@ -118,15 +118,15 @@ def test_plan_is_offline_and_refuses_invalid_specs(tmp_path):
     bad = manifest()
     bad["bucket"] = "earshot-another"
     write_json(path, bad)
-    assert cli("--spec", path, "--apply", "--endpoint", "http://127.0.0.1:1", "--admin-file", tmp_path / "none", "--state-dir", state).returncode != 0
+    assert cli("--spec", path, "--apply", "--exclusive-admin", "--endpoint", "http://127.0.0.1:1", "--admin-file", tmp_path / "none", "--state-dir", state).returncode != 0
     assert not state.exists()
     write_json(path, manifest())
     assert cli("--spec", path, "--apply").returncode != 0
     bad_admin = tmp_path / "bad-admin.json"
     write_json(bad_admin, {"access_key": "test-admin", "secret_key": "test-secret"}, mode=0o644)
-    refused = cli("--spec", path, "--apply", "--endpoint", "http://127.0.0.1:1", "--admin-file", bad_admin, "--state-dir", state)
+    refused = cli("--spec", path, "--apply", "--exclusive-admin", "--endpoint", "http://127.0.0.1:1", "--admin-file", bad_admin, "--state-dir", state)
     assert refused.returncode != 0 and not state.exists() and "test-secret" not in refused.stderr
-    assert cli("--spec", path, "--apply", "--endpoint", "http://example.invalid", "--admin-file", tmp_path / "none", "--state-dir", state).returncode != 0
+    assert cli("--spec", path, "--apply", "--exclusive-admin", "--endpoint", "http://example.invalid", "--admin-file", tmp_path / "none", "--state-dir", state).returncode != 0
     assert not state.exists()
 
 
@@ -216,7 +216,7 @@ sys.exit(m.main(sys.argv[2:]))
     runner = f["dir"] / "inject.py"
     runner.write_text(script)
     env = {"PATH": os.defpath + ":/usr/local/bin", "HOME": "/nonexistent", "PYTHONPATH": os.pathsep.join(p for p in sys.path if p and "site-packages" in p), "NO_PROXY": "*", "AWS_EC2_METADATA_DISABLED": "true"}
-    args = ["--spec", str(m), "--apply", "--endpoint", f["endpoint"], "--admin-file", str(f["adminfile"]), "--state-dir", str(state)]
+    args = ["--spec", str(m), "--apply", "--exclusive-admin", "--endpoint", f["endpoint"], "--admin-file", str(f["adminfile"]), "--state-dir", str(state)]
     p = subprocess.run([sys.executable, str(runner), str(HERE / "minio_setup.py"), *args], capture_output=True, text=True, env=env)
     assert p.returncode != 0 and "not complete" in p.stderr
     journal = json.loads((state / "state.json").read_text())
