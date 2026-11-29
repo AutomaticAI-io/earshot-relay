@@ -39,11 +39,17 @@ credentials as arguments or print reader credentials:
 
 ```sh
 earshot-relay admin pair-start --device speaker --channel normal --owner-fd 3 3<"$OWNER_FILE"
-earshot-relay admin pair-inspect "$SESSION" --owner-fd 3 3<"$OWNER_FILE"
-earshot-relay admin pair-approve "$SESSION" --fingerprint "$COMPARED_FINGERPRINT" \
+earshot-relay admin pair-inspect --session="$SESSION" --owner-fd 3 3<"$OWNER_FILE"
+earshot-relay admin pair-approve --session="$SESSION" --fingerprint "$COMPARED_FINGERPRINT" \
   --reader-handoff "$PRIVATE/reader-speaker.json" --owner-fd 3 3<"$OWNER_FILE"
 earshot-relay admin pair-revoke speaker --owner-fd 3 3<"$OWNER_FILE"
 ```
+
+Use the **single** `--session="$SESSION"` argument, including the equals sign.
+References retain the full base64url alphabet and 256-bit generation; they may
+start with `-` or `--`. Quoting a positional reference or using `--session "$SESSION"`
+alone does not protect it from option parsing. Do not discard sessions or shorten
+randomness to work around the parser.
 
 `pair-start` prints only the locator object
 `{"version":"pairing.v1","endpoint":<HTTPS-origin>,"session":<opaque-reference>}`.
@@ -83,7 +89,12 @@ version integer `1`, provider `minio`, workspace, endpoint, region, bucket, role
 `reader`, device, channel-name array, access_key and secret_key. The source is an
 owner-owned single-link regular file, mode `0600` or stricter, inside an owned
 `0700` directory; symlinks, duplicate JSON keys, extra fields, wrong versions,
-writer files and any binding mismatch are refused. The provisioner and recovery
+writer files and any binding mismatch are refused. Provider endpoints are
+validated as EARS-65 origins and compared using Control's canonical representation:
+HTTPS `:443` and allowed loopback HTTP `:80` are equivalent to omitted default
+ports. Foreign schemes, hosts, nondefault ports, credentials, paths, queries and
+fragments remain refused. The original handoff is never rewritten; its exact
+endpoint is retained inside the encrypted reader payload. The provisioner and recovery
 journal are not imported or modified. The protected handoff is read only during
 explicit owner approval; it is encrypted immediately. Only the encrypted envelope
 is persisted. The control DB never contains reader credential plaintext.
@@ -162,8 +173,11 @@ has **one provider PUT attempt total**, not one per retry, day or session read.
 The request cannot select text, channel, speech mode, voice, tag, alarm or message
 ID. It writes UTF-8 `Earshot speaker test.` as one ordinary `.say` on the first
 lexicographically sorted approved non-alarm channel, through the existing writer
-adapter and rate limiter. Other devices following that ordinary channel may also
-play it; this is not private delivery or an Autoplay lease (EARS-59).
+adapter and shared rate limiter. Admission/refund and global/alarm window reads
+are synchronized across normal ASGI sends and pairing worker threads; the lock
+covers in-memory accounting only, never provider I/O. Other devices following
+that ordinary channel may also play it; this is not private delivery or an
+Autoplay lease (EARS-59).
 
 - `POST /v1/speaker-test/send`: `{version:'speaker-test.v1',device,enrollment,
   request_id,signature}`. `request_id` is a client-generated lowercase 32-hex

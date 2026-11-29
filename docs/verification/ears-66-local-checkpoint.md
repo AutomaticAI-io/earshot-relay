@@ -14,17 +14,27 @@ were invented. The existing provider adapter writes the bounded normal test.
 - Exact review commit: the commit containing this checkpoint; resolve with
   `git -C /home/delorenj/code/earshot-relay/.worktrees/ears-66-device-pairing rev-parse HEAD`.
 - Full wire, crypto, retry and revocation contract: `docs/device-pairing.md`.
-- Independent security/spec and quality reviews: **pending, parent-owned**.
+- Original review candidate: `bb1ee13a7e7b068a7389221ecc507bd6e6d13dee`.
+  Independent security/spec and quality reviews **requested changes** (R1, Q1,
+  Q2); their exact reports are preserved below. This checkpoint's containing
+  commit is the repaired local candidate, **pending new independent reviews**.
   Local tests are not reviewer approval, production acceptance or device proof.
+- Repair details, commands and actual outcomes:
+  [`ears-66-review-repairs.md`](ears-66-review-repairs.md).
+- Unmodified independent reports for the original commit:
+  [`ears-66-security-review-bb1ee13.md`](ears-66-security-review-bb1ee13.md) and
+  [`ears-66-quality-review-bb1ee13.md`](ears-66-quality-review-bb1ee13.md).
 
 No push, main merge, other-worktree modification, board write, publication,
 provider/IAM mutation, real credential access, existing-service restart,
 deployment or phone installation was performed. EARS-65 was consumed read-only:
 `/home/delorenj/code/earshot-relay/.worktrees/ears-65-minio-provisioner-resume-20261129/tools/provision/README.md`
 and `minio_setup.py:expected_handoffs` at protected handoff commit
-`48bd3abf31308cb83d92af70d37f2ce23e6eb624`. No provisioner code or commits were
-integrated. Tests construct explicit dummy handoffs matching that versioned
-contract; they do not pretend to provision real readers.
+`48bd3abf31308cb83d92af70d37f2ce23e6eb624`. No provisioner runtime or commits were
+integrated. Original tests construct explicit dummy handoffs matching that versioned
+contract; repair regressions additionally execute byte-identical pinned producer
+functions from `tests/fixtures/ears65_handoff_contract.py`, without importing any
+provider administration code. They do not pretend to provision real readers.
 
 ## Reproduce safely
 
@@ -63,7 +73,12 @@ uv lock --check --offline --cache-dir "$RUN/uv-cache"
 git diff --check
 ```
 
-### Actual final execution
+### Original candidate execution (superseded by review repairs)
+
+The results in this section are the original implementation run, not a claim
+that its later independent review passed. R1/Q1/Q2 were real defects despite
+these green runs. The repaired candidate's fresh execution, deterministic
+regressions and preserved review reports are in `ears-66-review-repairs.md`.
 
 Executed the commands above with private run root
 `/home/delorenj/.hermes/profiles/earshot-pm/cache/scratch/ears66-proof`, and basetemps
@@ -204,11 +219,14 @@ provider lane and requires separate live/local-provider authority.
 
 ### 6. Legitimate/adversarial exchanges and independent review
 
-35 new pairing tests pass, including actual TLS plus adapter/Moto readback and
-concurrent/security failure cases. 644 guarded repository tests pass. Parent
-must obtain independent security/spec and quality reviews on the exact final
-commit and request repairs if needed. This checkpoint does not label the ticket
-Done or claim those reviews passed.
+The original 35 pairing tests and 24 deterministic repair regressions pass (59
+total), including actual TLS, adapter/Moto readback, canonical producer handoffs,
+full-alphabet CLI and concurrent shared-budget admission/refund. The repaired
+broad guarded suite has 668 passes and 119 explicit deselections. The original
+independent reviews requested R1/Q1/Q2 changes; exact reports and new execution
+are in `ears-66-review-repairs.md`. Parent must obtain **new** independent
+security/spec and quality approval on this checkpoint's containing commit. This
+checkpoint does not label the ticket Done or claim those reviews passed.
 
 ## Owned paths and remaining limits
 
@@ -216,7 +234,11 @@ Created: `src/earshot_relay/pairing.py`, `pairing_api.py`, `pairing_client.py`,
 `tests/test_pairing.py`, `scripts/verify_pairing.py`, `docs/device-pairing.md`,
 this checkpoint. Modified: `src/earshot_relay/admin.py`, `api.py`, `cli.py`,
 `pyproject.toml`, `uv.lock`, generated `openapi.yaml`, `docs/scoped-access.md`,
-`README.md`. No provider tool, Android or unrelated product source was edited.
+`README.md`. The review repair additionally touches only the shared limiter
+helper in `src/earshot_relay/service.py` (explicitly authorized cross-callsite
+fix), adds `tests/test_pairing_regressions.py` and the pinned producer contract
+fixture, and persists both independent reports plus `ears-66-review-repairs.md`.
+No provider tool, Android or unrelated product source was edited.
 
 Device/test outcomes are signed client reports, not human hearing. Other
 speakers following the normal test channel may play the same object. Lost

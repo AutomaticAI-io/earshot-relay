@@ -155,8 +155,11 @@ class Pairing:
         self.control = control
         self.clock = clock
         self.endpoint = origin(control.settings.public_url)
-        with closing(control.connect()) as db:
-            db.executescript(self.SCHEMA)
+        try:
+            with closing(control.connect()) as db:
+                db.executescript(self.SCHEMA)
+        except sqlite3.Error:
+            raise ControlError("pairing unavailable") from None
 
     @contextmanager
     def transaction(self):
@@ -255,7 +258,15 @@ class Pairing:
                 raise ControlError("transcript comparison failed")
             handoff = read_handoff(handoff_path)
             ws = transcript["workspace"]
-            if (handoff["workspace"] != ws["id"] or handoff["endpoint"] != ws["endpoint"]
+            # Compare the validated Control representation, but retain the producer's
+            # exact protected artifact inside the encrypted payload. EARS-65 only
+            # publishes origins (HTTP only for explicit loopback IPs), never paths.
+            endpoint = canonical_endpoint(handoff["endpoint"])
+            provider_url = urlsplit(handoff["endpoint"])
+            if (provider_url.path not in ("", "/") or (provider_url.scheme == "http"
+                    and provider_url.hostname not in ("127.0.0.1", "::1"))):
+                raise ControlError("reader handoff binding mismatch")
+            if (handoff["workspace"] != ws["id"] or endpoint != ws["endpoint"]
                     or handoff["bucket"] != ws["bucket"] or handoff["region"] != ws["region"]
                     or handoff["device"] != transcript["device"]
                     or sorted(handoff["channels"]) != sorted(c["name"] for c in transcript["channels"])):

@@ -413,9 +413,9 @@ def test_owner_cli_actual_entrypoint(rig, monkeypatch, capsys):
     transcript = dict(rig.pairing.discover(ref), signing_key=encode(sign.public_key().public_bytes_raw()),
                       encryption_key=encode(enc.public_key().public_bytes_raw()))
     rig.pairing.claim(ref, transcript["signing_key"], transcript["encryption_key"], encode(sign.sign(proof_bytes("claim", transcript))))
-    assert command("pair-inspect", ref) == 0
+    assert command("pair-inspect", f"--session={ref}") == 0
     assert json.loads(capsys.readouterr().out)["fingerprint"] == fingerprint(transcript)
-    assert command("pair-approve", ref, "--fingerprint", fingerprint(transcript), "--reader-handoff", str(rig.handoff)) == 0
+    assert command("pair-approve", f"--session={ref}", "--fingerprint", fingerprint(transcript), "--reader-handoff", str(rig.handoff)) == 0
     assert not capsys.readouterr().out
     assert command("pair-revoke", "speaker") == 0
     assert command("pair-start", "--device", "second", "--channel", "phone", owner="invalid") == 1
