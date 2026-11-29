@@ -22,12 +22,13 @@ from .relay import Relay, RelayError
 logger = logging.getLogger(__name__)
 
 DEFAULT_PLATFORMS = ("telegram", "discord", "slack", "signal", "whatsapp", "email", "ntfy",
-                     "matrix", "cli", "tui", "local")
+                     "matrix", "cli", "tui", "desktop", "local")
 # Automated turns nobody is waiting on in a chat. webhook and api_server are not here: they are
 # simply off the default platform list, so an operator can opt a webhook route in on purpose.
 NEVER_PLATFORMS = frozenset({"cron", "subagent", "kanban", "tool"})
-LOCAL_SURFACES = frozenset({"", "cli", "tui", "desktop", "local"})
+LOCAL_SURFACES = frozenset({"", "cli", "tui", "desktop", "local", "acp"})
 QUEUE_MAX = 16
+_STOP = object()  # worker sentinel
 SESSION_MEMORY = 64
 _TAG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$")
 
@@ -261,9 +262,23 @@ class Speaker:
                 self._worker = threading.Thread(target=self._run, name="earshot-speaker", daemon=True)
                 self._worker.start()
 
+    def close(self, timeout: float = 2.0) -> None:
+        """Stop the worker (plugin unload): queued replies still go out first, up to `timeout`."""
+        worker = self._worker
+        if worker is None or not worker.is_alive():
+            return
+        try:
+            self._queue.put(_STOP, timeout=timeout)
+        except queue.Full:
+            pass
+        worker.join(timeout)
+
     def _run(self) -> None:
         while True:
             job = self._queue.get()
+            if job is _STOP:
+                self._queue.task_done()
+                return
             try:
                 self._send(job)
             except Exception:

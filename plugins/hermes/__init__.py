@@ -228,3 +228,7 @@ def register(ctx: Any) -> None:
                          description="Earshot: speak this chat on your phone (on, off, test, status, pause, resume)",
                          args_hint="[on|off|test|status|pause|resume]")
     _register_skills(ctx)
+    try:
+        ctx.on_unload(speaker.close)
+    except Exception:  # older Hermes without on_unload: the daemon worker dies with the process
+        pass

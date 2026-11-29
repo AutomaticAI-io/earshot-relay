@@ -50,7 +50,9 @@ In the chat you want spoken (a Telegram DM, a Discord channel, the CLI):
 `/earshot test` reports `finished` only when the phone sends receipts: set the app's
 **Optional HTTPS beacon endpoint** to the beacon URL the relay prints (`earshot-relay status`).
 
-Local surfaces (CLI, TUI, Desktop) share one opt-in: `/earshot on` in any of them covers all.
+Local surfaces (CLI, TUI, Desktop, ACP editors) share one opt-in: `/earshot on` in any of them
+covers all. Opt-in is per chat, not per thread: `/earshot on` in one Telegram forum topic or Slack
+thread speaks the whole chat.
 
 ## What is spoken, and what never is
 
@@ -58,7 +60,7 @@ A reply is spoken only when all of these hold:
 
 1. The speaker is on (`enabled`, default on) and not paused.
 2. The turn's platform is in `platforms` (default: telegram, discord, slack, signal, whatsapp,
-   email, ntfy, matrix, cli, tui, local).
+   email, ntfy, matrix, cli, tui, desktop, local).
 3. The chat was opted in with `/earshot on`, or is listed in `chats` as `platform:chat_id`.
 
 Cron, subagent and kanban-worker turns are never spoken, even if listed. Webhook and API-server
@@ -113,5 +115,13 @@ configured, but an agent that calls both `mcp__earshot__say` and `earshot_say` s
 - Hermes fires `post_llm_call` before the platform delivers the reply, so a spoken reply is
   not proof the chat message arrived.
 - A receipt records what the phone did (device playback), never that a person heard it.
-- Tested with Hermes 0.23.4. See `docs/verification/ears-55-hermes-plugin.md` for what was
-  run on which gateways.
+- **`plugins.isolation: host`** (off by default): the hook then runs in a separate process that
+  cannot see the turn's chat id, so the speaker matches the session where `/earshot on` ran.
+  Run `/earshot on` again after `/new` or when a chat's session changes, and expect `chats`
+  entries to match only local surfaces. A changed `EARSHOT_API_TOKEN` is picked up when the
+  plugin host restarts. In-process (the default) has none of these limits.
+- **Tested** (2026-11-29, Hermes 0.23.4, Earshot beta on an Android 16 emulator, so receipts are
+  device playback, not a physical phone): a self-hosted ntfy gateway, the webhook gateway and the
+  CLI reached `finished` receipts; a second chat, a second webhook route and a cron turn stayed
+  silent; a relay outage left the reply untouched. **Untested:** Telegram, Discord, Slack, TUI,
+  Desktop and physical phones. Evidence: [`docs/verification/ears-55-hermes-plugin.md`](../../docs/verification/ears-55-hermes-plugin.md).

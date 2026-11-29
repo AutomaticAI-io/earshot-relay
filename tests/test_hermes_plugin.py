@@ -70,6 +70,9 @@ class FakeCtx:
     def register_skill(self, name, path, description=""):
         self.skills[name] = path
 
+    def on_unload(self, callback):
+        self.unload = callback
+
     def get_config(self, key, default=None):
         return self.config.get(key, default)
 
@@ -371,3 +374,19 @@ def test_chat_key_webhook_routes():
     assert sp.chat_key("webhook", "webhook:builds:delivery1") == "webhook:builds"  # legacy spelling
     assert sp.chat_key("webhook", "") == "webhook:-"
     assert sp.chat_key("webhook", "webhook:v2:not-valid-base64!!!") == "webhook:-"
+
+
+def test_desktop_and_acp_share_the_local_opt_in_and_unload_stops_the_worker(env, monkeypatch):
+    plugin = load_plugin()
+    from importlib import import_module
+    sp = import_module(plugin.__name__ + ".speaker")
+    assert sp.chat_key("desktop", "") == sp.chat_key("acp", "z") == "local:-"
+    _, ctx = setup()
+    ctx.commands["earshot"]["handler"]("on", platform="local")
+    turn(ctx, "desktop reply", platform="desktop", turn_id="dk1")
+    speaker = speaker_of(ctx)
+    assert speaker.drain()
+    assert len(messages(env)) == 1
+    worker = speaker._worker
+    ctx.unload()
+    assert not worker.is_alive()

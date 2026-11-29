@@ -32,9 +32,9 @@ config_schema:
     description: "Off stops the reply speaker everywhere. On still speaks only the chats you opt in with /earshot on or list under chats."
   platforms:
     type: list
-    default: [telegram, discord, slack, signal, whatsapp, email, ntfy, matrix, cli, tui, local]
+    default: [telegram, discord, slack, signal, whatsapp, email, ntfy, matrix, cli, tui, desktop, local]
     label: "Platforms the speaker may use"
-    description: "A turn on any other platform is never spoken. cron and subagent turns are never spoken, even if listed."
+    description: "A turn on any other platform is never spoken. cron, subagent and kanban-worker turns are never spoken, even if listed."
   chats:
     type: list
     default: []
