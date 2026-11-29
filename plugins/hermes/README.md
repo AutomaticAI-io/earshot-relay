@@ -19,7 +19,7 @@ The plugin lives in this repository under `plugins/hermes`. Until it is in the H
 catalog, link it into a profile:
 
 ```sh
-git clone https://github.com/delorenj/earshot-relay
+git clone https://github.com/AutomaticAI-io/earshot-relay
 ln -s "$PWD/earshot-relay/plugins/hermes" ~/.hermes/plugins/earshot
 hermes plugins enable earshot
 ```
@@ -70,8 +70,16 @@ opted-in chat sends nothing.
 
 Before anything leaves the machine the reply goes through Hermes's own secret scrubber at its
 strongest setting (`ctx.redact_text(force=True)`), then it is cut to `max_chars` (default
-1500) at a sentence or word boundary. The relay strips markdown, emoji and URLs
-(`normalize`). Each reply is sent once (an `Idempotency-Key` from the turn id).
+1500) at a sentence or word boundary, ending with an ellipsis. The scrubber masks credential
+shapes (keys, tokens, URL passwords); it does not remove other private content, so only opt in
+chats whose replies you are fine having stored in your bucket. The relay strips markdown, emoji
+and URLs (`normalize`). Each reply is sent once (an `Idempotency-Key` from the turn id).
+
+**The `earshot_say` tool is not gated by opt-in.** The agent calls it on purpose, so it works
+from any turn the agent can call tools in, including a cron job ("tell me out loud when the
+backup is done"), a subagent or a kanban worker, whatever `enabled`, `platforms` and `chats`
+say. Its text gets the same scrubber and a fixed 1000-character cap. `/earshot pause` stops it
+along with the reply speaker; removing the `earshot` toolset from a profile removes it.
 
 ## Settings
 
@@ -93,15 +101,25 @@ strongest setting (`ctx.redact_text(force=True)`), then it is cut to `max_chars`
   `earshot_say`, is sent over HTTP(S) to the relay URL you configured, and the relay writes it
   into your bucket as a plain text object anyone who can read that bucket can read. Use a
   private bucket. `/earshot status` and `/earshot test` also read the relay's status and
-  receipts.
-- **Credentials:** the relay token is read from the profile's secret scope on each send and
-  held only in memory. It is sent only to the relay URL; Hermes's credentialed opener drops it
-  on a redirect to another origin.
+  receipts. Each request carries a User-Agent with the plugin and Hermes versions, the `tag`
+  setting and, for replies, an `Idempotency-Key` made from the turn id. Nothing goes anywhere
+  but your relay.
+- **Credentials:** `EARSHOT_API_TOKEN` is the relay's main bearer token, which can send, list
+  and read receipts on that relay. It is read from the profile's secret scope on each hook or
+  tool call and held only in memory. It is sent only to the relay URL: the plugin follows no
+  redirect at all (a redirect is reported as an error naming its target), so neither the token
+  nor reply text is replayed to a URL you did not configure.
 - **Background work:** one daemon thread per profile sends queued replies, so a slow or down
-  relay never delays a reply. At most 16 replies wait; more are dropped and logged.
-- **Stored data:** the opted-in chat list, the pause flag and the sessions where `/earshot on`
-  ran live in the plugin's own state under `<HERMES_HOME>/plugin-data/`.
-- No telemetry, no shell commands, no self-updating, no other files read.
+  relay never delays a reply. At most 16 replies wait; more are dropped and logged. The thread
+  is stopped when the plugin unloads (queued replies get about 2 s to go out). `earshot_say`
+  sends on the turn itself: up to 10 s for the send, plus the `wait_s` the agent asked for (at
+  most 60 s). `/earshot test` waits at most 45 s. Each returns its receipt or an error; nothing
+  waits for a person.
+- **Stored data:** the opted-in chat list (`platform:chat_id` keys), the pause flag and up to
+  64 session-to-chat mappings from where `/earshot on` ran live in the plugin's own state under
+  `<HERMES_HOME>/plugin-data/`.
+- No telemetry, no shell commands, no self-updating. The plugin reads no files outside its own
+  `skills/` directory and its plugin state.
 
 ## Do not run it next to another Earshot speaker
 

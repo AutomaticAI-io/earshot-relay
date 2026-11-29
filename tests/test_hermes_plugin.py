@@ -390,3 +390,70 @@ def test_desktop_and_acp_share_the_local_opt_in_and_unload_stops_the_worker(env,
     worker = speaker._worker
     ctx.unload()
     assert not worker.is_alive()
+
+
+# ---- catalog review fixes (EARS-57) ------------------------------------------------------------
+
+def test_kanban_worker_turns_are_never_spoken(env, monkeypatch):
+    """A kanban worker runs on platform cli; the dispatcher marks its process with HERMES_KANBAN_TASK."""
+    _, ctx = setup()
+    ctx.commands["earshot"]["handler"]("on", platform="cli")
+    monkeypatch.setenv("HERMES_KANBAN_TASK", "t_123")
+    turn(ctx, "kanban worker reply", platform="cli", turn_id="kb1")
+    assert speaker_of(ctx).drain()
+    assert messages(env) == []
+    monkeypatch.delenv("HERMES_KANBAN_TASK")
+    turn(ctx, "operator reply", platform="cli", turn_id="kb2")
+    assert speaker_of(ctx).drain()
+    assert len(messages(env)) == 1
+
+
+@pytest.fixture
+def redirecting_relay():
+    """A relay that answers every request with a 307 to another origin, and counts who follows it."""
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    followed = []
+
+    class Target(BaseHTTPRequestHandler):
+        def do_POST(self):
+            followed.append(dict(self.headers))
+            self.send_response(200); self.end_headers(); self.wfile.write(b"{}")
+        do_GET = do_POST
+        def log_message(self, *a): pass
+
+    target = ThreadingHTTPServer(("127.0.0.1", 0), Target)
+    target_url = f"http://localhost:{target.server_address[1]}/v1/messages"
+
+    class Redirect(BaseHTTPRequestHandler):
+        def do_POST(self):
+            self.send_response(307); self.send_header("Location", target_url); self.end_headers()
+        do_GET = do_POST
+        def log_message(self, *a): pass
+
+    src = ThreadingHTTPServer(("127.0.0.1", 0), Redirect)
+    for server in (target, src):
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{src.server_address[1]}", followed
+    for server in (target, src):
+        server.shutdown()
+
+
+def test_redirects_are_refused_so_token_and_text_never_leave(monkeypatch, redirecting_relay):
+    url, followed = redirecting_relay
+    monkeypatch.setenv("EARSHOT_API_URL", url)
+    monkeypatch.setenv("EARSHOT_API_TOKEN", TOKEN)
+    _, ctx = setup()
+    out = json.loads(ctx.tools["earshot_say"]["handler"]({"text": "secret plans"}))
+    assert "redirected (HTTP 307)" in out["error"] and "EARSHOT_API_URL" in out["error"], out
+    assert followed == []  # neither the token nor the body reached the redirect target
+
+
+def test_no_dead_repo_urls_in_the_plugin():
+    """The relay repo lives at AutomaticAI-io/earshot-relay; the catalog pins this tree, so a dead
+    link here ships in the install prompt and the marketplace README."""
+    for path in PLUGIN_DIR.rglob("*"):
+        if path.is_file() and path.suffix in {".yaml", ".md", ".py"}:
+            text = path.read_text()
+            assert "delorenj/earshot-relay" not in text, path
+            for url in __import__("re").findall(r"https://github\.com/[\w.-]+/earshot-relay", text):
+                assert url == "https://github.com/AutomaticAI-io/earshot-relay", (path, url)

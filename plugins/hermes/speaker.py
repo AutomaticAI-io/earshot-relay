@@ -10,6 +10,7 @@ from __future__ import annotations
 import base64
 import json
 import logging
+import os
 import queue
 import re
 import threading
@@ -31,6 +32,13 @@ QUEUE_MAX = 16
 _STOP = object()  # worker sentinel
 SESSION_MEMORY = 64
 _TAG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$")
+
+
+def is_kanban_worker() -> bool:
+    """A kanban worker runs as its own `hermes chat -q` process on platform cli, so the platform
+    check cannot see it; the dispatcher marks the worker process with HERMES_KANBAN_TASK
+    (gateway/session_kanban.py bind_worker_context; toolsets.py). A task id, not a credential."""
+    return bool(os.environ.get("HERMES_KANBAN_TASK"))
 
 
 def _webhook_route(chat_id: str) -> str:
@@ -206,6 +214,8 @@ class Speaker:
                 return "cron turns are never spoken"
         except Exception:
             pass
+        if is_kanban_worker():
+            return "kanban-worker turns are never spoken"
         if not self.setting("enabled", True):
             return "speaker disabled"
         if self.paused():

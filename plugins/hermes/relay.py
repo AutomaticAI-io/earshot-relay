@@ -19,21 +19,29 @@ TERMINAL_STATUSES = frozenset({"finished", "skipped", "failed", "missed", "write
 _IDEMPOTENCY_RE = re.compile(r"[^\x21-\x7e]")
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """The relay API never redirects. Following one would replay the bearer token (same origin) or
+    the reply text (a 307/308 body, any origin) to a URL nobody configured, so every redirect is
+    refused and reported with its target."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise urllib.error.HTTPError(req.full_url, code, f"redirect to {newurl}", headers, fp)
+
+
+_OPENER = urllib.request.build_opener(_NoRedirect())
+
+
 def _open(request: urllib.request.Request, timeout: float):
-    """Open a credentialed request; Hermes's opener drops the token on a cross-origin redirect."""
-    try:
-        from hermes_cli.urllib_security import open_credentialed_url
-    except Exception:  # outside Hermes (tests, scripts)
-        return urllib.request.urlopen(request, timeout=timeout)  # noqa: S310 - http(s) checked by caller
-    return open_credentialed_url(request, timeout=timeout)
+    """Open a credentialed request to the configured relay URL only: no redirect is followed."""
+    return _OPENER.open(request, timeout=timeout)
 
 
 def _user_agent() -> str:
     try:
         from hermes_cli.version_info import hermes_user_agent
-        return f"earshot-hermes-plugin/0.1.0 {hermes_user_agent('Hermes-Agent')}"
+        return f"earshot-hermes-plugin/0.1.1 {hermes_user_agent('Hermes-Agent')}"
     except Exception:
-        return "earshot-hermes-plugin/0.1.0"
+        return "earshot-hermes-plugin/0.1.1"
 
 
 class RelayError(Exception):
@@ -70,6 +78,10 @@ class Relay:
             with _open(req, timeout if timeout is not None else self.timeout) as resp:
                 raw = resp.read()
         except urllib.error.HTTPError as exc:
+            if 300 <= exc.code < 400:
+                target = (exc.headers or {}).get("Location") or "another URL"
+                raise RelayError(exc.code, f"relay redirected (HTTP {exc.code}) to {target}; set "
+                                 "EARSHOT_API_URL to the relay's final URL") from None
             detail = ""
             try:
                 err = json.loads(exc.read() or b"{}").get("error") or {}

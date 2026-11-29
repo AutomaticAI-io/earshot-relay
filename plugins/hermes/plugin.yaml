@@ -1,15 +1,15 @@
 name: earshot
-version: "0.1.0"
+version: "0.1.1"
 manifest_version: 2
 api_version: 1
 description: >-
   Speak Hermes replies on your Android phone through your own earshot-relay and bucket.
   An earshot_say tool, a bundled skill, and an opt-in final-reply speaker: off until you
-  run /earshot on in a chat, never for cron or subagent turns, redacted and length-capped,
+  run /earshot on in a chat, never for cron, subagent or kanban-worker turns, redacted and length-capped,
   sent in the background. /earshot test waits for the phone's playback receipt.
 author: AutomaticAI
 license: MIT
-homepage: https://github.com/delorenj/earshot-relay/tree/main/plugins/hermes
+homepage: https://github.com/AutomaticAI-io/earshot-relay/tree/main/plugins/hermes
 tags: [voice, android, notifications, tts, relay]
 requires_hermes: ">=0.23.4"
 provides_tools:
@@ -19,10 +19,10 @@ provides_hooks:
 requires_env:
   - name: EARSHOT_API_URL
     description: "Base URL of your earshot-relay, e.g. https://relay.example.com (no trailing path)"
-    url: "https://github.com/delorenj/earshot-relay#quick-start"
+    url: "https://github.com/AutomaticAI-io/earshot-relay#quick-start"
   - name: EARSHOT_API_TOKEN
     description: "The relay's main bearer token (EARSHOT_RELAY_TOKEN on the relay host)"
-    url: "https://github.com/delorenj/earshot-relay#quick-start"
+    url: "https://github.com/AutomaticAI-io/earshot-relay#quick-start"
     secret: true
 config_schema:
   enabled:
