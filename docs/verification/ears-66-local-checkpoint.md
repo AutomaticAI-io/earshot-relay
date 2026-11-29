@@ -1,4 +1,4 @@
-# EARS-66 local checkpoint — review candidate, not final acceptance
+# EARS-66 local checkpoint — local-only complete, independent reviews PASS
 
 ## Boundary and outcome
 
@@ -11,15 +11,24 @@ were invented. The existing provider adapter writes the bounded normal test.
 - Authorized worktree: `/home/delorenj/code/earshot-relay/.worktrees/ears-66-device-pairing`
 - Branch: `ears-66-device-pairing`
 - Base: `7aeb625cd32ede2fc22fb4b697e15d1a884849ec`
-- Exact review commit: the commit containing this checkpoint; resolve with
-  `git -C /home/delorenj/code/earshot-relay/.worktrees/ears-66-device-pairing rev-parse HEAD`.
+- Exact reviewed code candidate: `3d880b61f1bc2ab355bdb88085d37c3b823442d2`.
+  This final preservation commit changes documentation only; it does not change
+  any reviewed source, tests, verifier, dependency or API contract bytes.
+- Independent security/spec: **PASS** on that exact code candidate, with no
+  actionable findings; unchanged report:
+  [`ears-66-security-review-3d880b6.md`](ears-66-security-review-3d880b6.md).
+- Independent quality: **PASS** on that exact code candidate, with no new
+  blocking regression; unchanged report:
+  [`ears-66-quality-review-3d880b6.md`](ears-66-quality-review-3d880b6.md).
+- Parent read both reports and independently reran pairing plus regressions:
+  **59 passed in 30.54s**, exit 0, clean worktree (parent-reported evidence).
+- Outcome: **local-only relay implementation complete**. Parent retains board
+  closure; no board write was performed here. Android **EARS-67** is the next,
+  separate integration and is not proven by this relay checkpoint.
 - Full wire, crypto, retry and revocation contract: `docs/device-pairing.md`.
-- Original review candidate: `bb1ee13a7e7b068a7389221ecc507bd6e6d13dee`.
-  Independent security/spec and quality reviews **requested changes** (R1, Q1,
-  Q2); their exact reports are preserved below. This checkpoint's containing
-  commit is the repaired local candidate, **pending new independent reviews**.
-  Local tests are not reviewer approval, production acceptance or device proof.
-- Repair details, commands and actual outcomes:
+- Original rejected candidate: `bb1ee13a7e7b068a7389221ecc507bd6e6d13dee`.
+  Historical R1/Q1/Q2 findings and pending-review statements remain preserved as
+  history, not current acceptance status. Repair evidence:
   [`ears-66-review-repairs.md`](ears-66-review-repairs.md).
 - Unmodified independent reports for the original commit:
   [`ears-66-security-review-bb1ee13.md`](ears-66-security-review-bb1ee13.md) and
@@ -35,6 +44,58 @@ integrated. Original tests construct explicit dummy handoffs matching that versi
 contract; repair regressions additionally execute byte-identical pinned producer
 functions from `tests/fixtures/ears65_handoff_contract.py`, without importing any
 provider administration code. They do not pretend to provision real readers.
+
+## Final local acceptance evidence
+
+All six AC pass within the authorized relay scope on code candidate
+`3d880b61f1bc2ab355bdb88085d37c3b823442d2`:
+
+| AC | Joined evidence and boundary |
+|---|---|
+| 1. Versioned owner/key-bound pairing | Actual owner CLI, possession signatures, both transcript comparisons and exact EARS-65 handoffs pass, including producer `:443` and IPv4/IPv6 loopback `:80`. Protected handoff bytes and decrypted reader remain exact. |
+| 2. Locator, expiry, encryption, single use | Locator only carries version/endpoint/reference; TTL is 300 seconds. Real authenticated loopback TLS and approved-key decryption pass. Independent seven-way HTTP redemption yielded one 200 and six 403s. Discovery is not authorization. |
+| 3. Hostile exchanges, privacy, restart | Independent endpoint/redirect/key/workspace/expiry/replay attacks fail closed, including 22 hostile handoff variants. Consumed/revoked state survives reopening; logs/DB are checked for fixture-secret absence. |
+| 4. One bounded own-device test | Fixed normal-channel `.say`, exact request/message/object identity, per-device signed report/result and no redispatch pass. Real API shared-budget race yields normal 429, pairing 200, exactly one write/event; adapter/Moto readback passes. |
+| 5. Revocation and provider caveats | In-flight PUT/revoke serialization and post-revoke pairing/test refusal pass. Delivered static S3 bearer credentials require separate provider disable/denial proof; offline cache and Autoplay leases are not revoked by this feature. |
+| 6. Legitimate/adversarial tests and reviews | Independent security/spec and quality both PASS the exact code commit; parent read both and independently reproduced 59 passing tests with a clean worktree. |
+
+The commands below were actually exercised with the guarded private environment
+specified in “Reproduce safely” (read-only existing uv Python, `-I -B`, clean
+HOME/TMPDIR, dummy credentials, metadata disabled, outbound/subprocess denial):
+
+```sh
+run_guarded -q -p no:cacheprovider --basetemp "$RUN/pairing" \
+  tests/test_pairing.py tests/test_pairing_regressions.py
+run_guarded -q -p no:cacheprovider --basetemp "$RUN/all" tests
+uv lock --check --offline --cache-dir "$RUN/uv-cache"
+```
+
+| Executing party | Actual output, exit 0 |
+|---|---|
+| Independent security/spec: pairing + repair suites | `59 passed in 35.64s` |
+| Independent security/spec: broad guarded tests | `668 passed, 119 deselected in 101.32s` |
+| Independent security/spec: three private adversarial/fault modules | `27 passed in 15.18s` (full command preserved in its report) |
+| Independent quality: pairing + repair suites | `59 passed in 25.10s` |
+| Independent quality: broad guarded tests | `668 passed, 119 deliberately deselected in 106.28s` |
+| Independent quality: private real-entrypoint probes | `8 passed in 4.80s`; repeat `8 passed in 5.39s` |
+| Independent quality: offline lock check | `Using CPython 3.12.10`; `Resolved 87 packages in 4ms` |
+| Parent: independently reran `tests/test_pairing.py tests/test_pairing_regressions.py` | `59 passed in 30.54s`; exit 0, clean worktree (reported by parent, not rerun during this docs-only preservation) |
+
+The new report copies are byte-identical to their scratch originals (SHA-256):
+
+```text
+75b53d3358d90b5f2b15bae1b653fc522b22858a5c332bdfa7c3004536f5f627  ears-66-security-review-3d880b6.md
+fd19985fe114d3cb17190b950c0738ce096bfd6bc9503fe33d705469ed573e19  ears-66-quality-review-3d880b6.md
+```
+
+Limits remain explicit: 119 broad-suite deselections are not passes; five safe
+TTS cases were separately verified by both reviewers, leaving 114 distinct
+repository cases unexecuted. No real provider IAM/revocation, power-loss,
+deployed TLS/proxy, Android key storage/QR/player or acoustic/human-comparison
+proof is claimed. EARS-67 owns the next separate Android integration. This is
+**local-only complete**, not deployed or published; no push, merge, deployment,
+provider/phone change or board closure was performed. Only this checkpoint and
+the two exact PASS reports change in the final documentation commit.
 
 ## Reproduce safely
 
@@ -223,10 +284,11 @@ The original 35 pairing tests and 24 deterministic repair regressions pass (59
 total), including actual TLS, adapter/Moto readback, canonical producer handoffs,
 full-alphabet CLI and concurrent shared-budget admission/refund. The repaired
 broad guarded suite has 668 passes and 119 explicit deselections. The original
-independent reviews requested R1/Q1/Q2 changes; exact reports and new execution
-are in `ears-66-review-repairs.md`. Parent must obtain **new** independent
-security/spec and quality approval on this checkpoint's containing commit. This
-checkpoint does not label the ticket Done or claim those reviews passed.
+independent reviews requested R1/Q1/Q2 changes; exact historical reports and repair
+execution are in `ears-66-review-repairs.md`. Both independent re-reviews now PASS
+exact code candidate `3d880b61f1bc2ab355bdb88085d37c3b823442d2`; their unchanged
+reports and parent's independent 59-pass confirmation are joined at the top of
+this checkpoint. Relay work is local-only complete; parent owns board closure.
 
 ## Owned paths and remaining limits
 
@@ -245,6 +307,7 @@ speakers following the normal test channel may play the same object. Lost
 redemption responses and uncertain test outcomes deliberately do not auto-reissue
 or auto-resend; operator reconciliation/rotation is required. Device key storage,
 Android integration, discovery UI/QR rendering, proxy deployment, real provider
-IAM, hardware playback and reviewer approval remain outside this local candidate.
+IAM and hardware playback remain outside this local candidate; Android
+integration belongs to separate EARS-67. Independent relay reviews have passed.
 Trusted-owner DB backup rollback, same-user mutation and compromised provider
 administration are not hostile-client guarantees; protect those boundaries.
