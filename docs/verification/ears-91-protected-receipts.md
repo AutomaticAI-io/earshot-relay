@@ -1,5 +1,31 @@
 # EARS-91 protected device receipts — candidate verification
 
+## Current disposition: reviewed producer landed; AC5 on HOLD
+
+The parent landed the exact reviewed producer pins: relay
+`297559750802594ff9a20b8c7f482d0f3537131b` and Earshot
+`60ca54a59faf4811493cb640338bdac38a202de5`. Final independent spec/security
+and quality reviews both approve those pins. Their sanitized verbatim reports,
+the parent's separate **1700 passed / 7 skipped / 256.70s; exit 0** full gate
+and **OpenAPI exit 0**, and the concrete owner-resumption action are archived in
+[the landed-producer checkpoint](ears-91/README.md).
+
+**EARS-91 is not complete: required disposition is HOLD awaiting the EARS-73
+owner's actual CLI AC5 evidence.** Android follow-up **EARS-92** is now verified
+live by the parent: **Backlog, blocked by EARS-91**. EARS-85 macOS/Windows and
+EARS-74 iOS remain pending. No duplicate ticket or board write occurred here.
+The unexplained strict exit **139** below remains unclassified, not a pass.
+This checkpoint changes documentation only; no source, SPEC, test scripts,
+EARS-73 work, deployment or physical playback is changed or claimed.
+
+## Historical candidate record (preserved)
+
+The candidate-time status, commands and results below are retained unchanged.
+Their references to unlanded source, pending reviews, untouched shared mains and
+an unnamed Android follow-up describe those earlier phases, not current status.
+The current disposition above supersedes only those status limits, not the
+recorded measurements or unresolved failures.
+
 Status: source candidate for independent spec/security and quality review, **not
 landed, released, deployed or accepted as all-client delivery**. Parent owns
 landing and all ticket writes. AC5 remains open pending EARS-73's real CLI proof.
