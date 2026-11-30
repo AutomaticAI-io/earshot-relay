@@ -1,5 +1,5 @@
-name: earshot
-version: "0.1.1"
+name: earshot-relay
+version: "0.1.2"
 manifest_version: 2
 api_version: 1
 description: >-

@@ -394,6 +394,43 @@ def test_desktop_and_acp_share_the_local_opt_in_and_unload_stops_the_worker(env,
 
 # ---- catalog review fixes (EARS-57) ------------------------------------------------------------
 
+def test_identity_skill_namespace_and_docs_agree():
+    """The catalog key is the manifest name, and every surface that spells it must agree.
+
+    The bare key `earshot` is reserved for an unrelated upstream project, so the plugin
+    ships as `earshot-relay`: Hermes namespaces the bundled skill `<manifest name>:<skill>`,
+    the READMEs' install/enable/config commands and symlink target name the plugin, and the
+    relay User-Agent carries the manifest version. A rename that misses one of these fails here.
+    """
+    import re
+    manifest = yaml.safe_load((PLUGIN_DIR / "plugin.yaml").read_text())
+    name, version = manifest["name"], manifest["version"]
+    assert name == "earshot-relay"
+    _, ctx = setup()
+    # hermes_cli/plugins_content.py registers plugin skills as '<manifest name>:<skill name>'.
+    assert {f"{name}:{skill}" for skill in ctx.skills} == {"earshot-relay:earshot-say"}
+
+    repo = PLUGIN_DIR.parents[1]
+    docs = {"plugin README": (PLUGIN_DIR / "README.md").read_text(),
+            "repo README": (repo / "README.md").read_text(),
+            "plugin docstring": (PLUGIN_DIR / "__init__.py").read_text(),
+            "bundled skill": (PLUGIN_DIR / "skills" / "earshot-say" / "SKILL.md").read_text()}
+    # Every install/enable/disable/config command and symlinked plugin dir uses the manifest name.
+    for label, text in docs.items():
+        for cmd_name in re.findall(r"hermes plugins (?:install|enable|disable|config) ([\w-]+)", text):
+            assert cmd_name == name, (label, cmd_name)
+        for dir_name in re.findall(r"\.hermes/plugins/([\w-]+)", text):
+            assert dir_name == name, (label, dir_name)
+        assert "earshot:earshot-say" not in text, label  # the bare-key namespace is gone
+    for entry in re.findall(r"plugins\.entries\.([\w-]+)\.settings", docs["plugin README"]):
+        assert entry == name, entry
+    # The namespaced skill id is what the docs and the plugin docstring show.
+    assert "earshot-relay:earshot-say" in docs["plugin README"]
+    assert "earshot-relay:earshot-say" in docs["plugin docstring"]
+    # The User-Agent carries the manifest version.
+    assert f"earshot-hermes-plugin/{version}" in (PLUGIN_DIR / "relay.py").read_text()
+
+
 def test_kanban_worker_turns_are_never_spoken(env, monkeypatch):
     """A kanban worker runs on platform cli; the dispatcher marks its process with HERMES_KANBAN_TASK."""
     _, ctx = setup()

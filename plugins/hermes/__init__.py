@@ -3,7 +3,7 @@
 - ``earshot_say`` tool: the agent speaks a sentence on purpose (optionally waits for the receipt).
 - ``post_llm_call`` speaker: opt-in per chat with ``/earshot on``; never cron or subagent turns.
 - ``/earshot`` command: on, off, test, status, pause, resume.
-- Bundled skill ``earshot:earshot-say``: when and how to speak.
+- Bundled skill ``earshot-relay:earshot-say``: when and how to speak.
 
 Text leaves the machine for your relay and bucket only after ``ctx.redact_text(force=True)``.
 """

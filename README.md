@@ -99,8 +99,8 @@ For agent hooks (speak when Claude Code needs you, or when it finishes), see [ex
 [Hermes](https://hermes-agent.nousresearch.com/docs/) agents have a native plugin, [`plugins/hermes`](plugins/hermes/README.md): an `earshot_say` tool, a reply speaker you turn on per chat with `/earshot on` (never cron or subagent turns, redacted, capped, sent in the background), and `/earshot test`, which waits for the phone's receipt. Link it into a profile and enable it:
 
 ```sh
-ln -s "$PWD/plugins/hermes" ~/.hermes/plugins/earshot
-hermes plugins enable earshot    # asks for EARSHOT_API_URL and EARSHOT_API_TOKEN
+ln -s "$PWD/plugins/hermes" ~/.hermes/plugins/earshot-relay
+hermes plugins enable earshot-relay    # asks for EARSHOT_API_URL and EARSHOT_API_TOKEN
 ```
 
 Without the plugin there are two opt-in paths: the relay's MCP server (the agent calls `say` when it decides to speak) and a final-reply shell hook that speaks every reply on allowed surfaces. With Hermes installed and the token in the profile's `.env`:

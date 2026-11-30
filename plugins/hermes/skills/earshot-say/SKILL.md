@@ -1,11 +1,11 @@
 ---
 name: earshot-say
-description: Use when the user wants something said out loud on their Android phone, asks to be told when a task finishes while away from the screen, or asks whether the phone played a message. Call the earshot_say tool from the earshot plugin.
+description: Use when the user wants something said out loud on their Android phone, asks to be told when a task finishes while away from the screen, or asks whether the phone played a message. Call the earshot_say tool from the earshot-relay plugin.
 ---
 
 # Earshot: speak on the user's phone
 
-The `earshot` plugin connects this profile to the user's own earshot-relay. The relay
+The `earshot-relay` plugin connects this profile to the user's own earshot-relay. The relay
 stores the text in the user's own S3 bucket, and the Earshot Android app speaks it, with
 the phone locked too.
 
