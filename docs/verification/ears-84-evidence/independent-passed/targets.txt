@@ -1,0 +1,162 @@
+GUARD self-check: PASS (external IP, unrelated loopback, DNS, subprocess, shell refused)
+GUARD active: clean HOME; fake S3; metadata disabled; fixture-created loopback listeners only; subprocess denied
+................................{"ts":"2026-11-30T04:39:43.917Z","level":"info","event":"start","version":"1.1.3","listen":"127.0.0.1:8080","beacon_listener":null,"compat":[],"compat_listener":null,"bucket_host":"127.0.0.1:36109","channels":["phone","other","alarm"],"receipts":true,"server_tts":false}
+{"ts":"2026-11-30T04:39:43.933Z","level":"info","event":"start","version":"1.1.3","listen":"127.0.0.1:8080","beacon_listener":null,"compat":[],"compat_listener":null,"bucket_host":"127.0.0.1:36109","channels":["phone","other","alarm"],"receipts":true,"server_tts":false}
+earshot-relay: TLS needs both --tls-cert and --tls-key
+...producer endpoint=https://storage.example.invalid:443; binding=https://storage.example.invalid; CLI=0; exact reader decrypted
+.producer endpoint=http://127.0.0.1:80; binding=http://127.0.0.1; CLI=0; exact reader decrypted
+.producer endpoint=http://[::1]:80; binding=http://[::1]; CLI=0; exact reader decrypted
+.producer endpoint=https://storage.example.invalid:9443; binding=https://storage.example.invalid:9443; CLI=0; exact reader decrypted
+.............generated prefix='-'; actual CLI start/inspect/approve=0; possession redemption succeeds
+.generated prefix='--'; actual CLI start/inspect/approve=0; possession redemption succeeds
+.generated prefix='_'; actual CLI start/inspect/approve=0; possession redemption succeeds
+.generated prefix='A'; actual CLI start/inspect/approve=0; possession redemption succeeds
+.generated prefix='0'; actual CLI start/inspect/approve=0; possession redemption succeeds
+.{"ts":"2026-11-30T04:39:48.075Z","level":"info","logger":"httpx2","msg":"HTTP Request: POST https://relay.example.com/v1/messages \"HTTP/1.1 429 Too Many Requests\""}
+{"ts":"2026-11-30T04:39:48.076Z","level":"info","event":"http","method":"POST","path":"/v1/messages","status":429,"ms":103.7}
+{"ts":"2026-11-30T04:39:48.085Z","level":"info","logger":"httpx2","msg":"HTTP Request: POST https://relay.example.com/v1/speaker-test/send \"HTTP/1.1 200 OK\""}
+{"ts":"2026-11-30T04:39:48.085Z","level":"info","event":"http","method":"POST","path":"/v1/speaker-test/send","status":200,"ms":123.8}
+{"ts":"2026-11-30T04:39:48.088Z","level":"info","logger":"httpx2","msg":"HTTP Request: POST https://relay.example.com/v1/speaker-test/send \"HTTP/1.1 200 OK\""}
+{"ts":"2026-11-30T04:39:48.089Z","level":"info","event":"http","method":"POST","path":"/v1/speaker-test/send","status":200,"ms":2.4}
+global 1/min: preempted pairing=200 stored; concurrent normal=429; writes=1; events=1; retry does not PUT
+.shared threaded global/alarm admission bounded; cross-thread refunds restore both budgets; denied alarm reserves nothing
+.{"ts":"2026-11-30T04:39:48.349Z","level":"info","logger":"httpx2","msg":"HTTP Request: POST https://relay.example.com/v1/pairing/challenge \"HTTP/1.1 403 Forbidden\""}
+{"ts":"2026-11-30T04:39:48.349Z","level":"info","event":"http","method":"POST","path":"/v1/pairing/challenge","status":403,"ms":52.8}
+{"ts":"2026-11-30T04:39:48.353Z","level":"info","logger":"httpx2","msg":"HTTP Request: POST https://relay.example.com/v1/pairing/challenge \"HTTP/1.1 200 OK\""}
+{"ts":"2026-11-30T04:39:48.353Z","level":"info","event":"http","method":"POST","path":"/v1/pairing/challenge","status":200,"ms":2.8}
+exclusive schema lock: generic HTTP 403 pairing_refused; after unlock HTTP 200
+.SECRET_SCAN generated stdout/package/provenance/installed skill: PASS (ambient agent/owner/voice sentinels absent)
+...........................................earshot-relay: invalid agent kit arguments
+.{"ts":"2026-11-30T04:39:48.642Z","level":"info","logger":"uvicorn.error","msg":"Started server process [533912]"}
+{"ts":"2026-11-30T04:39:48.642Z","level":"info","logger":"uvicorn.error","msg":"Waiting for application startup."}
+{"ts":"2026-11-30T04:39:48.643Z","level":"info","logger":"uvicorn.error","msg":"Application startup complete."}
+{"ts":"2026-11-30T04:39:48.693Z","level":"info","event":"http","method":"POST","path":"/v1/messages","status":202,"ms":5.7,"message_id":"msg_3c7a07ba4dfa4753928f0fcfbfe8453e"}
+.{"ts":"2026-11-30T04:39:48.744Z","level":"info","logger":"uvicorn.error","msg":"Shutting down"}
+{"ts":"2026-11-30T04:39:48.845Z","level":"info","logger":"uvicorn.error","msg":"Waiting for application shutdown."}
+{"ts":"2026-11-30T04:39:48.845Z","level":"info","logger":"uvicorn.error","msg":"Application shutdown complete."}
+{"ts":"2026-11-30T04:39:48.845Z","level":"info","logger":"uvicorn.error","msg":"Finished server process [533912]"}
+{"ts":"2026-11-30T04:39:48.941Z","level":"info","logger":"uvicorn.error","msg":"Started server process [533912]"}
+{"ts":"2026-11-30T04:39:48.941Z","level":"info","logger":"uvicorn.error","msg":"Waiting for application startup."}
+{"ts":"2026-11-30T04:39:48.942Z","level":"info","logger":"uvicorn.error","msg":"Application startup complete."}
+{"ts":"2026-11-30T04:39:48.972Z","level":"info","event":"http","method":"POST","path":"/v1/messages","status":202,"ms":4.4,"message_id":"msg_a5e44157aff14c608cceddad5fcb85b2"}
+{"ts":"2026-11-30T04:39:53.991Z","level":"info","event":"http","method":"GET","path":"/v1/messages/{message_id}","status":200,"ms":5006.3,"message_id":"msg_a5e44157aff14c608cceddad5fcb85b2"}
+{"ts":"2026-11-30T04:39:54.010Z","level":"info","event":"http","method":"POST","path":"/v1/beacons/{beacon_token}","status":200,"ms":4.9}
+{"ts":"2026-11-30T04:39:54.030Z","level":"info","event":"http","method":"GET","path":"/v1/messages/{message_id}","status":200,"ms":4.9,"message_id":"msg_a5e44157aff14c608cceddad5fcb85b2"}
+{"ts":"2026-11-30T04:39:54.067Z","level":"info","event":"http","method":"POST","path":"/v1/messages","status":202,"ms":7.0,"message_id":"msg_84a25f74ae754edb87f266950f02c9fb"}
+{"ts":"2026-11-30T04:39:54.090Z","level":"info","event":"http","method":"POST","path":"/v1/messages","status":403,"ms":5.8}
+{"ts":"2026-11-30T04:39:54.107Z","level":"info","event":"http","method":"POST","path":"/v1/messages","status":403,"ms":2.2}
+{"ts":"2026-11-30T04:39:54.129Z","level":"info","event":"http","method":"POST","path":"/v1/messages","status":403,"ms":2.2}
+{"ts":"2026-11-30T04:39:54.147Z","level":"info","event":"http","method":"GET","path":"/v1/messages/{message_id}","status":404,"ms":3.6}
+{"ts":"2026-11-30T04:39:54.167Z","level":"info","event":"http","method":"POST","path":"/v1/messages","status":202,"ms":4.5,"message_id":"msg_2a5489c25663414e8150619e4fd72027"}
+{"ts":"2026-11-30T04:39:54.196Z","level":"info","event":"http","method":"POST","path":"<unauthorized>","status":401,"ms":1.8}
+{"ts":"2026-11-30T04:39:54.214Z","level":"info","event":"http","method":"GET","path":"<unauthorized>","status":401,"ms":1.9}
+{"ts":"2026-11-30T04:39:54.242Z","level":"info","event":"http","method":"POST","path":"/v1/messages","status":202,"ms":5.5,"message_id":"msg_607c840403664f3db71aed48a2706f56"}
+EXECUTION: generated normal send + supplied audio; receipt timeout=4 then synthetic device-finished=0 (not human-heard); kitchen/alarm/replies refused without writes; revoked agent refused; other agent unaffected; SECRET_SCAN PASS
+.{"ts":"2026-11-30T04:39:54.277Z","level":"info","logger":"uvicorn.error","msg":"Shutting down"}
+{"ts":"2026-11-30T04:39:54.378Z","level":"info","logger":"uvicorn.error","msg":"Waiting for application shutdown."}
+{"ts":"2026-11-30T04:39:54.378Z","level":"info","logger":"uvicorn.error","msg":"Application shutdown complete."}
+{"ts":"2026-11-30T04:39:54.378Z","level":"info","logger":"uvicorn.error","msg":"Finished server process [533912]"}
+inspect agent-kit.json depth=64: normalized refusal; all files unchanged; no staging
+.inspect examples.json depth=64: normalized refusal; all files unchanged; no staging
+.inspect agents.json depth=64: normalized refusal; all files unchanged; no staging
+.inspect agent-kit.json depth=16000: normalized refusal; all files unchanged; no staging
+.inspect examples.json depth=16000: normalized refusal; all files unchanged; no staging
+.inspect agents.json depth=16000: normalized refusal; all files unchanged; no staging
+.install agent-kit.json depth=64: normalized refusal; all files unchanged; no staging
+.install examples.json depth=64: normalized refusal; all files unchanged; no staging
+.install agents.json depth=64: normalized refusal; all files unchanged; no staging
+.install agent-kit.json depth=16000: normalized refusal; all files unchanged; no staging
+.install examples.json depth=16000: normalized refusal; all files unchanged; no staging
+.install agents.json depth=16000: normalized refusal; all files unchanged; no staging
+.upgrade agent-kit.json depth=64: normalized refusal; all files unchanged; no staging
+.upgrade examples.json depth=64: normalized refusal; all files unchanged; no staging
+.upgrade agents.json depth=64: normalized refusal; all files unchanged; no staging
+.upgrade agent-kit.json depth=16000: normalized refusal; all files unchanged; no staging
+.upgrade examples.json depth=16000: normalized refusal; all files unchanged; no staging
+.upgrade agents.json depth=16000: normalized refusal; all files unchanged; no staging
+.uninstall agent-kit.json depth=64: normalized refusal; all files unchanged; no staging
+.uninstall examples.json depth=64: normalized refusal; all files unchanged; no staging
+.uninstall agents.json depth=64: normalized refusal; all files unchanged; no staging
+.uninstall agent-kit.json depth=16000: normalized refusal; all files unchanged; no staging
+.uninstall examples.json depth=16000: normalized refusal; all files unchanged; no staging
+.uninstall agents.json depth=16000: normalized refusal; all files unchanged; no staging
+..........{"ts":"2026-11-30T04:39:54.900Z","level":"info","logger":"httpx2","msg":"HTTP Request: GET https://relay.example.com/healthz \"HTTP/1.1 200 OK\""}
+{"ts":"2026-11-30T04:39:54.901Z","level":"info","event":"http","method":"GET","path":"/healthz","status":200,"ms":1.1}
+{"ts":"2026-11-30T04:39:54.907Z","level":"info","logger":"httpx2","msg":"HTTP Request: POST https://relay.example.com/v1/pairing/challenge \"HTTP/1.1 403 Forbidden\""}
+{"ts":"2026-11-30T04:39:54.908Z","level":"info","event":"http","method":"POST","path":"/v1/pairing/challenge","status":403,"ms":10.4}
+challenge/EXCLUSIVE: real 5s busy timeout; health=0.0024s; worker-only DB; refusal=403; no DDL
+.{"ts":"2026-11-30T04:39:55.040Z","level":"info","logger":"httpx2","msg":"HTTP Request: POST https://relay.example.com/v1/pairing/challenge \"HTTP/1.1 403 Forbidden\""}
+{"ts":"2026-11-30T04:39:55.041Z","level":"info","event":"http","method":"POST","path":"/v1/pairing/challenge","status":403,"ms":3.4}
+{"ts":"2026-11-30T04:39:55.041Z","level":"info","logger":"httpx2","msg":"HTTP Request: GET https://relay.example.com/healthz \"HTTP/1.1 200 OK\""}
+{"ts":"2026-11-30T04:39:55.041Z","level":"info","event":"http","method":"GET","path":"/healthz","status":200,"ms":0.9}
+challenge/IMMEDIATE: real 5s busy timeout; health=0.0030s; worker-only DB; refusal=403; no DDL
+.{"ts":"2026-11-30T04:39:55.193Z","level":"info","logger":"httpx2","msg":"HTTP Request: GET https://relay.example.com/healthz \"HTTP/1.1 200 OK\""}
+{"ts":"2026-11-30T04:39:55.193Z","level":"info","event":"http","method":"GET","path":"/healthz","status":200,"ms":1.0}
+{"ts":"2026-11-30T04:39:55.195Z","level":"info","logger":"httpx2","msg":"HTTP Request: POST https://relay.example.com/v1/pairing/claim \"HTTP/1.1 403 Forbidden\""}
+{"ts":"2026-11-30T04:39:55.196Z","level":"info","event":"http","method":"POST","path":"/v1/pairing/claim","status":403,"ms":6.7}
+claim/EXCLUSIVE: real 5s busy timeout; health=0.0023s; worker-only DB; refusal=403; no DDL
+.{"ts":"2026-11-30T04:39:55.316Z","level":"info","logger":"httpx2","msg":"HTTP Request: POST https://relay.example.com/v1/pairing/claim \"HTTP/1.1 403 Forbidden\""}
+{"ts":"2026-11-30T04:39:55.316Z","level":"info","logger":"httpx2","msg":"HTTP Request: GET https://relay.example.com/healthz \"HTTP/1.1 200 OK\""}
+{"ts":"2026-11-30T04:39:55.317Z","level":"info","event":"http","method":"POST","path":"/v1/pairing/claim","status":403,"ms":3.3}
+{"ts":"2026-11-30T04:39:55.317Z","level":"info","event":"http","method":"GET","path":"/healthz","status":200,"ms":1.3}
+claim/IMMEDIATE: real 5s busy timeout; health=0.0028s; worker-only DB; refusal=403; no DDL
+.{"ts":"2026-11-30T04:39:55.416Z","level":"info","logger":"httpx2","msg":"HTTP Request: GET https://relay.example.com/healthz \"HTTP/1.1 200 OK\""}
+{"ts":"2026-11-30T04:39:55.416Z","level":"info","event":"http","method":"GET","path":"/healthz","status":200,"ms":0.9}
+{"ts":"2026-11-30T04:39:55.418Z","level":"info","logger":"httpx2","msg":"HTTP Request: POST https://relay.example.com/v1/pairing/redeem \"HTTP/1.1 403 Forbidden\""}
+{"ts":"2026-11-30T04:39:55.418Z","level":"info","event":"http","method":"POST","path":"/v1/pairing/redeem","status":403,"ms":6.1}
+redeem/EXCLUSIVE: real 5s busy timeout; health=0.0024s; worker-only DB; refusal=403; no DDL
+.{"ts":"2026-11-30T04:39:55.546Z","level":"info","logger":"httpx2","msg":"HTTP Request: POST https://relay.example.com/v1/pairing/redeem \"HTTP/1.1 403 Forbidden\""}
+{"ts":"2026-11-30T04:39:55.546Z","level":"info","logger":"httpx2","msg":"HTTP Request: GET https://relay.example.com/healthz \"HTTP/1.1 200 OK\""}
+{"ts":"2026-11-30T04:39:55.547Z","level":"info","event":"http","method":"POST","path":"/v1/pairing/redeem","status":403,"ms":4.0}
+{"ts":"2026-11-30T04:39:55.547Z","level":"info","event":"http","method":"GET","path":"/healthz","status":200,"ms":1.5}
+redeem/IMMEDIATE: real 5s busy timeout; health=0.0027s; worker-only DB; refusal=403; no DDL
+.{"ts":"2026-11-30T04:39:55.683Z","level":"info","logger":"httpx2","msg":"HTTP Request: GET https://relay.example.com/healthz \"HTTP/1.1 200 OK\""}
+{"ts":"2026-11-30T04:39:55.683Z","level":"info","event":"http","method":"GET","path":"/healthz","status":200,"ms":0.8}
+{"ts":"2026-11-30T04:39:55.687Z","level":"info","logger":"httpx2","msg":"HTTP Request: POST https://relay.example.com/v1/speaker-test/send \"HTTP/1.1 403 Forbidden\""}
+{"ts":"2026-11-30T04:39:55.688Z","level":"info","event":"http","method":"POST","path":"/v1/speaker-test/send","status":403,"ms":7.1}
+send/EXCLUSIVE: real 5s busy timeout; health=0.0019s; worker-only DB; refusal=403; no DDL
+.{"ts":"2026-11-30T04:39:55.815Z","level":"info","logger":"httpx2","msg":"HTTP Request: GET https://relay.example.com/healthz \"HTTP/1.1 200 OK\""}
+{"ts":"2026-11-30T04:39:55.815Z","level":"info","event":"http","method":"GET","path":"/healthz","status":200,"ms":1.7}
+{"ts":"2026-11-30T04:39:55.822Z","level":"info","logger":"httpx2","msg":"HTTP Request: POST https://relay.example.com/v1/speaker-test/send \"HTTP/1.1 403 Forbidden\""}
+{"ts":"2026-11-30T04:39:55.823Z","level":"info","event":"http","method":"POST","path":"/v1/speaker-test/send","status":403,"ms":13.0}
+send/IMMEDIATE: real 5s busy timeout; health=0.0044s; worker-only DB; refusal=403; no DDL
+.{"ts":"2026-11-30T04:39:55.973Z","level":"info","logger":"httpx2","msg":"HTTP Request: GET https://relay.example.com/healthz \"HTTP/1.1 200 OK\""}
+{"ts":"2026-11-30T04:39:55.973Z","level":"info","event":"http","method":"GET","path":"/healthz","status":200,"ms":1.2}
+{"ts":"2026-11-30T04:39:55.981Z","level":"info","logger":"httpx2","msg":"HTTP Request: POST https://relay.example.com/v1/speaker-test/report \"HTTP/1.1 403 Forbidden\""}
+{"ts":"2026-11-30T04:39:55.981Z","level":"info","event":"http","method":"POST","path":"/v1/speaker-test/report","status":403,"ms":12.0}
+report/EXCLUSIVE: real 5s busy timeout; health=0.0036s; worker-only DB; refusal=403; no DDL
+.{"ts":"2026-11-30T04:39:56.106Z","level":"info","logger":"httpx2","msg":"HTTP Request: GET https://relay.example.com/healthz \"HTTP/1.1 200 OK\""}
+{"ts":"2026-11-30T04:39:56.107Z","level":"info","event":"http","method":"GET","path":"/healthz","status":200,"ms":0.7}
+{"ts":"2026-11-30T04:39:56.109Z","level":"info","logger":"httpx2","msg":"HTTP Request: POST https://relay.example.com/v1/speaker-test/report \"HTTP/1.1 403 Forbidden\""}
+{"ts":"2026-11-30T04:39:56.109Z","level":"info","event":"http","method":"POST","path":"/v1/speaker-test/report","status":403,"ms":5.4}
+report/IMMEDIATE: real 5s busy timeout; health=0.0018s; worker-only DB; refusal=403; no DDL
+.{"ts":"2026-11-30T04:39:56.211Z","level":"info","logger":"httpx2","msg":"HTTP Request: GET https://relay.example.com/healthz \"HTTP/1.1 200 OK\""}
+{"ts":"2026-11-30T04:39:56.211Z","level":"info","event":"http","method":"GET","path":"/healthz","status":200,"ms":0.8}
+{"ts":"2026-11-30T04:39:56.213Z","level":"info","logger":"httpx2","msg":"HTTP Request: POST https://relay.example.com/v1/speaker-test/result \"HTTP/1.1 403 Forbidden\""}
+{"ts":"2026-11-30T04:39:56.213Z","level":"info","event":"http","method":"POST","path":"/v1/speaker-test/result","status":403,"ms":5.6}
+result/EXCLUSIVE: real 5s busy timeout; health=0.0023s; worker-only DB; refusal=403; no DDL
+.{"ts":"2026-11-30T04:39:56.328Z","level":"info","logger":"httpx2","msg":"HTTP Request: GET https://relay.example.com/healthz \"HTTP/1.1 200 OK\""}
+{"ts":"2026-11-30T04:39:56.328Z","level":"info","event":"http","method":"GET","path":"/healthz","status":200,"ms":0.6}
+{"ts":"2026-11-30T04:39:56.331Z","level":"info","logger":"httpx2","msg":"HTTP Request: POST https://relay.example.com/v1/speaker-test/result \"HTTP/1.1 403 Forbidden\""}
+{"ts":"2026-11-30T04:39:56.331Z","level":"info","event":"http","method":"POST","path":"/v1/speaker-test/result","status":403,"ms":5.2}
+result/IMMEDIATE: real 5s busy timeout; health=0.0014s; worker-only DB; refusal=403; no DDL
+.{"ts":"2026-11-30T04:39:56.487Z","level":"info","logger":"httpx2","msg":"HTTP Request: POST https://relay.example.com/v1/pairing/challenge \"HTTP/1.1 403 Forbidden\""}
+{"ts":"2026-11-30T04:39:56.487Z","level":"info","event":"http","method":"POST","path":"/v1/pairing/challenge","status":403,"ms":1.7}
+.{"ts":"2026-11-30T04:39:56.736Z","level":"info","logger":"httpx2","msg":"HTTP Request: POST https://relay.example.com/v1/speaker-test/send \"HTTP/1.1 200 OK\""}
+{"ts":"2026-11-30T04:39:56.736Z","level":"info","event":"http","method":"POST","path":"/v1/speaker-test/send","status":200,"ms":22.5}
+{"ts":"2026-11-30T04:39:56.739Z","level":"info","logger":"httpx2","msg":"HTTP Request: POST https://relay.example.com/v1/speaker-test/send \"HTTP/1.1 200 OK\""}
+{"ts":"2026-11-30T04:39:56.739Z","level":"info","event":"http","method":"POST","path":"/v1/speaker-test/send","status":200,"ms":2.0}
+ID aa=phone zz=other; approved=['aa', 'zz', 'zero']; selected=other; no alarm or grant expansion
+.{"ts":"2026-11-30T04:39:57.024Z","level":"info","logger":"httpx2","msg":"HTTP Request: POST https://relay.example.com/v1/speaker-test/send \"HTTP/1.1 200 OK\""}
+{"ts":"2026-11-30T04:39:57.024Z","level":"info","event":"http","method":"POST","path":"/v1/speaker-test/send","status":200,"ms":25.7}
+{"ts":"2026-11-30T04:39:57.027Z","level":"info","logger":"httpx2","msg":"HTTP Request: POST https://relay.example.com/v1/speaker-test/send \"HTTP/1.1 200 OK\""}
+{"ts":"2026-11-30T04:39:57.028Z","level":"info","event":"http","method":"POST","path":"/v1/speaker-test/send","status":200,"ms":2.0}
+ID aa=phone zz=other; approved=['zero', 'zz', 'aa']; selected=other; no alarm or grant expansion
+.{"ts":"2026-11-30T04:39:57.298Z","level":"info","logger":"httpx2","msg":"HTTP Request: POST https://relay.example.com/v1/speaker-test/send \"HTTP/1.1 200 OK\""}
+{"ts":"2026-11-30T04:39:57.300Z","level":"info","event":"http","method":"POST","path":"/v1/speaker-test/send","status":200,"ms":25.1}
+{"ts":"2026-11-30T04:39:57.306Z","level":"info","logger":"httpx2","msg":"HTTP Request: POST https://relay.example.com/v1/speaker-test/send \"HTTP/1.1 200 OK\""}
+{"ts":"2026-11-30T04:39:57.306Z","level":"info","event":"http","method":"POST","path":"/v1/speaker-test/send","status":200,"ms":4.6}
+ID aa=phone zz=other; approved=['aa', 'zero']; selected=phone; no alarm or grant expansion
+.
+154 passed in 18.06s
+GUARD denied attempts after self-check: 0; pytest exit: 0

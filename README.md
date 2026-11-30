@@ -74,6 +74,8 @@ Retrying a send? Pass an `Idempotency-Key` header (CLI: `--idempotency-key`): th
 
 The full contract is [openapi.yaml](openapi.yaml); a readable version is [docs/api.md](docs/api.md).
 
+Protected scoped-speaker enrollment is documented in [docs/device-pairing.md](docs/device-pairing.md): an owner-approved, key-bound five-minute exchange consuming an already provisioned reader handoff. This is a local relay candidate, not a released Android setup flow.
+
 ### Speech
 
 By default the text goes to the bucket as a `.say` object and the **phone's own Android text-to-speech** speaks it. Optionally point the relay at any OpenAI-compatible `/audio/speech` server and it will synthesize audio itself (`"speech": "server"`), with a 700 ms lead-in so the start of the sentence is not swallowed. See [docs/tts.md](docs/tts.md), which also covers ElevenLabs and local OpenAI-compatible voices. A server TTS failure returns an error; it never silently falls back to the phone's voice.
@@ -93,6 +95,15 @@ The first form talks to a running relay over HTTP; the second runs a local stdio
 Or install it as a Claude Code plugin, which asks for your relay URL and token once: `claude plugin marketplace add AutomaticAI-io/earshot-relay`, then `claude plugin install earshot@earshot-relay`.
 
 For agent hooks (speak when Claude Code needs you, or when it finishes), see [examples/](examples) and read the warning there: **hook examples send a slice of agent text to your bucket, so use a private bucket.**
+
+### Scoped agent instructions
+
+Generate copyable provider-neutral instructions or explicitly install a reviewed,
+versioned data-only skill with `earshot-relay agent-kit`. It uses existing CLI
+commands, protected scoped credential references (never tokens in the kit), and
+a bounded send/receipt check. No auto-downloads, native plugins or profile defaults.
+See [Scoped agent kit](docs/agent-kit.md) for provenance, installation, upgrades,
+privacy, alarm authorization and per-agent revocation.
 
 ### Hermes
 

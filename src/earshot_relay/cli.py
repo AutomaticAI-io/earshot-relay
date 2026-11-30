@@ -68,7 +68,7 @@ def setup_logging(level: int = logging.INFO) -> None:
 # ---- serve -----------------------------------------------------------------------------------------------------
 
 
-def cmd_serve(_args) -> int:
+def cmd_serve(args) -> int:
     import uvicorn
 
     from .api import create_app, create_beacon_app, create_compat_app
@@ -86,6 +86,9 @@ def cmd_serve(_args) -> int:
         for line in str(exc).splitlines():
             print(f"earshot-relay: config: {line}", file=sys.stderr)
         return EXIT_ERROR
+    if bool(args.tls_cert) != bool(args.tls_key):
+        print("earshot-relay: TLS needs both --tls-cert and --tls-key", file=sys.stderr)
+        return EXIT_ERROR
     store = Store(settings.db_path)
     relay = Relay(settings, store, S3Writer(settings),
                   TtsClient(settings.tts, settings.max_audio_bytes) if settings.tts else None)
@@ -96,8 +99,9 @@ def cmd_serve(_args) -> int:
             yield
 
     def config(app, port: int, lifespan: str) -> uvicorn.Config:
+        tls = {"ssl_certfile": args.tls_cert, "ssl_keyfile": args.tls_key} if args.tls_cert else {}
         return uvicorn.Config(app, host=settings.host, port=port, lifespan=lifespan, access_log=False, log_config=None,
-                              server_header=False, proxy_headers=False, timeout_graceful_shutdown=10)
+                              server_header=False, proxy_headers=False, timeout_graceful_shutdown=10, **tls)
 
     servers = [_Server(config(create_app(relay), settings.port, "on"))]
     if settings.beacon_port:
@@ -336,7 +340,10 @@ def build_parser() -> argparse.ArgumentParser:
     sub = p.add_subparsers(dest="command", metavar="command")
     sub.required = True
 
-    sub.add_parser("serve", help="run the relay service (the container entrypoint)").set_defaults(fn=cmd_serve)
+    serve = sub.add_parser("serve", help="run the relay service (the container entrypoint)")
+    serve.add_argument("--tls-cert", help="PEM certificate chain for direct HTTPS (required for pairing)")
+    serve.add_argument("--tls-key", help="protected PEM private key; never put its contents in arguments")
+    serve.set_defaults(fn=cmd_serve)
     sp = sub.add_parser("token", help="print a random 32-byte URL-safe token")
     sp.add_argument("--pushover", action="store_true",
                     help="print 30 random letters and digits instead, for EARSHOT_RELAY_COMPAT_PUSHOVER_TOKEN")
@@ -413,13 +420,19 @@ def build_parser() -> argparse.ArgumentParser:
     sp.set_defaults(fn=cmd_doctor)
 
     sub.add_parser("mcp", help="run a stdio MCP server backed by the relay's HTTP API").set_defaults(fn=cmd_mcp)
+    from .agent_kit import install as install_agent_kit
+    install_agent_kit(sub)
     from .admin import install as install_admin
     install_admin(sub)
     return p
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
+    argv = sys.argv[1:] if argv is None else argv
+    parser = build_parser()
+    if argv[:1] == ["agent-kit"]:
+        parser.error = lambda message: parser.exit(2, "earshot-relay: invalid agent kit arguments\n")
+    args = parser.parse_args(argv)
     from .client import ClientError
 
     try:

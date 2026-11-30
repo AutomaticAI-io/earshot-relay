@@ -1,0 +1,16 @@
+GUARD self-check: PASS (external IP, unrelated loopback, DNS, subprocess, shell refused)
+GUARD active: clean HOME; fake S3; metadata disabled; fixture-created loopback listeners only; subprocess denied
+https://storage.example.invalid:443: owner CLI=0; HTTP redemption=200; exact reader decrypted; replay=403; no plaintext DB/writes
+.http://127.0.0.1:80: owner CLI=0; HTTP redemption=200; exact reader decrypted; replay=403; no plaintext DB/writes
+.http://[::1]:80: owner CLI=0; HTTP redemption=200; exact reader decrypted; replay=403; no plaintext DB/writes
+.https://storage.example.invalid:9443: owner CLI=0; HTTP redemption=200; exact reader decrypted; replay=403; no plaintext DB/writes
+.Owner/beacon/reader/session bearers and wrong signer cannot spend test; legitimate signer writes once
+.Redemption commit failure: 403, no device, approved retained; subsequent consumption once only
+.After-PUT SQLite failure: generic403; retry attempted/unknown; writer calls1; revoke still refuses
+.Expiry checked before handoff read; pending revoke persisted on reopened control
+..CHANNEL_ORDER actual=other/c66627d7b2a1f1747f7e4be058c4d48c.say; documented first channel name=other; IDs aa=phone zz=other
+.SCHEMA LOCK: challenge=403; health=200; responsive_within_200ms=True; health_elapsed=0.001s; SQLite_busy_timeout=1.2s (production5s)
+.SCHEMA LOCK: challenge=403; health=200; responsive_within_200ms=True; health_elapsed=0.003s; SQLite_busy_timeout=1.2s (production5s)
+.
+12 passed in 4.25s
+GUARD denied attempts after self-check: 0; pytest exit: 0

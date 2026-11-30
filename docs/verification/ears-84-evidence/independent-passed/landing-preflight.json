@@ -1,0 +1,48 @@
+{
+  "reviewed_candidate": "ed21d33830c86f231b7c236a639aa5545b68f085",
+  "main_at_preflight": {
+    "exit": 0,
+    "stdout": "0efd4c04b859b03b843f0060aebea839120bb31b",
+    "stderr": ""
+  },
+  "main_contained_in_reviewed_candidate": {
+    "exit": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  "new_main_changes_since_review": {
+    "exit": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  "own_pull_result": "git pull --no-rebase origin main: exit 0, Already up to date",
+  "main_checkout_preflight": {
+    "path": "/home/delorenj/code/earshot-relay",
+    "branch": "main",
+    "status_porcelain": "",
+    "head": "0efd4c04b859b03b843f0060aebea839120bb31b"
+  },
+  "independent_verdicts": {
+    "spec_security": "PASS",
+    "quality": "PASS"
+  },
+  "original_backups_preflight": {
+    "exit": 0,
+    "stdout": "946cc2f8f621ab7c784d2607c05528c31ded2e58\trefs/heads/ears-66-device-pairing\n1af6b5eeee4e3f0084cf6f6eb528fbc82ef4d4df\trefs/heads/ears-69-agent-kit",
+    "stderr": ""
+  },
+  "live_ticket": {
+    "ref": "EARS-84",
+    "lane": "In Progress",
+    "labels": [
+      "verification",
+      "agent:working",
+      "agent-filed",
+      "relay",
+      "lifecycle:triaged"
+    ],
+    "board_read_via": "/home/delorenj/code/earshot",
+    "board_read_exit": 0,
+    "holds_or_review": false
+  }
+}

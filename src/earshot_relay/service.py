@@ -8,6 +8,7 @@ import json
 import logging
 import shutil
 import sqlite3
+import threading
 import time
 from collections import deque
 from collections.abc import AsyncIterator
@@ -83,65 +84,75 @@ def channel_hint(channel: str) -> str:
 class SlidingWindow:
     """Exact sliding-window counter. In memory: limits reset when the relay restarts."""
 
-    def __init__(self, limit: RateLimit, clock=time.monotonic):
+    def __init__(self, limit: RateLimit, clock=time.monotonic, *, lock=None):
         self.limit = limit
         self.clock = clock
         self.events: deque[float] = deque()
+        self._lock = lock if lock is not None else threading.RLock()
 
     def retry_after(self) -> int | None:
-        now = self.clock()
-        while self.events and self.events[0] <= now - self.limit.per_seconds:
-            self.events.popleft()
-        if len(self.events) < self.limit.count:
-            return None
-        return max(1, int(self.events[0] + self.limit.per_seconds - now + 0.999))
+        with self._lock:
+            now = self.clock()
+            while self.events and self.events[0] <= now - self.limit.per_seconds:
+                self.events.popleft()
+            if len(self.events) < self.limit.count:
+                return None
+            return max(1, int(self.events[0] + self.limit.per_seconds - now + 0.999))
 
     def take(self) -> float | None:
         """Record one event and return its stamp (for refund), or None when over the limit (nothing recorded)."""
-        if self.retry_after() is not None:
-            return None
-        stamp = self.clock()
-        self.events.append(stamp)
-        return stamp
+        with self._lock:
+            if self.retry_after() is not None:
+                return None
+            stamp = self.clock()
+            self.events.append(stamp)
+            return stamp
 
     def refund(self, stamp: float) -> None:
-        try:
-            self.events.remove(stamp)
-        except ValueError:
-            pass  # already slid out of the window
+        with self._lock:
+            try:
+                self.events.remove(stamp)
+            except ValueError:
+                pass  # already slid out of the window
 
     def remaining(self) -> int:
         """Sends still allowed in the current window (what Pushover clients read from X-Limit-App-Remaining)."""
-        self.retry_after()  # slides the window
-        return max(0, self.limit.count - len(self.events))
+        with self._lock:
+            self.retry_after()  # slides the window
+            return max(0, self.limit.count - len(self.events))
 
 
 class RateLimiter:
     def __init__(self, settings: Settings, clock=time.monotonic):
-        self.global_window = SlidingWindow(settings.rate_limit, clock) if settings.rate_limit else None
-        self.alarm_window = SlidingWindow(settings.alarm_rate_limit, clock) if settings.alarm_rate_limit else None
+        # One shared reentrant lock covers compound global/alarm admission, refunds,
+        # and direct window reads (compat headers) across ASGI and pairing workers.
+        # Never hold it across I/O or await: it guards only in-memory accounting.
+        self._lock = threading.RLock()
+        self.global_window = SlidingWindow(settings.rate_limit, clock, lock=self._lock) if settings.rate_limit else None
+        self.alarm_window = SlidingWindow(settings.alarm_rate_limit, clock, lock=self._lock) if settings.alarm_rate_limit else None
 
     def take(self, channel: str) -> list[tuple[SlidingWindow, float]]:
         """Reserve one send, or raise 429 without reserving anything. Refund the reservation if the send fails."""
-        windows = [w for w in (self.global_window, self.alarm_window if channel == "alarm" else None) if w]
-        for w in windows:
-            wait = w.retry_after()
-            if wait is not None:
-                what = "alarm sends" if w is self.alarm_window else "sends"
-                raise ApiError(429, "rate_limited", f"too many {what} (limit {w.limit.describe()}); retry in {wait} s",
-                               retry_after=wait)
-        return [(w, w.take()) for w in windows]
+        with self._lock:
+            windows = [w for w in (self.global_window, self.alarm_window if channel == "alarm" else None) if w]
+            for w in windows:
+                wait = w.retry_after()
+                if wait is not None:
+                    what = "alarm sends" if w is self.alarm_window else "sends"
+                    raise ApiError(429, "rate_limited", f"too many {what} (limit {w.limit.describe()}); retry in {wait} s",
+                                   retry_after=wait)
+            return [(w, w.take()) for w in windows]
 
     def alarm_limited(self) -> bool:
         """True when the next alarm send would be refused for the alarm budget alone (not the global limit)."""
         return self.alarm_window is not None and self.alarm_window.retry_after() is not None
 
-    @staticmethod
-    def refund(reservation: list[tuple[SlidingWindow, float]]) -> None:
+    def refund(self, reservation: list[tuple[SlidingWindow, float]]) -> None:
         """Give back a reserved send whose TTS or PutObject failed: nothing reached the bucket, so nothing counts."""
-        for w, stamp in reservation:
-            if stamp is not None:
-                w.refund(stamp)
+        with self._lock:
+            for w, stamp in reservation:
+                if stamp is not None:
+                    w.refund(stamp)
 
 
 class KeyedLocks:

@@ -364,7 +364,10 @@ class BearerAuth:
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
         path = scope.get("path", "")
-        if path == "/healthz" or BEACON_PATH_RE.match(path):
+        if path == "/healthz" or BEACON_PATH_RE.match(path) or path in {
+            "/v1/pairing/challenge", "/v1/pairing/claim", "/v1/pairing/redeem",
+            "/v1/speaker-test/send", "/v1/speaker-test/result", "/v1/speaker-test/report",
+        }:
             return await self.app(scope, receive, send)
         if any(path == p or path.startswith(p + "/") for p in self.exempt_prefixes):
             return await self.app(scope, receive, send)
@@ -896,6 +899,8 @@ def create_app(relay: Relay, *, serve_beacons: bool | None = None, mcp: bool = T
     _install_error_handlers(app)
     _health_route(app)
     _api_routes(app, relay)
+    from .pairing_api import install as install_pairing
+    install_pairing(app, relay)
     if serve_beacons:
         _beacon_route(app, relay)
     compat.install(app, relay, compat_protocols, root=False)

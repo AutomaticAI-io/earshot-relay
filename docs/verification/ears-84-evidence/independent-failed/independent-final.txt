@@ -1,0 +1,110 @@
+GUARD self-check: PASS (external IP, unrelated loopback, DNS, subprocess, shell refused)
+GUARD active: clean HOME; fake S3; metadata disabled; fixture-created loopback listeners only; subprocess denied
+https://storage.example.invalid:443: owner CLI=0; HTTP redemption=200; exact reader decrypted; replay=403; no plaintext DB/writes
+.http://127.0.0.1:80: owner CLI=0; HTTP redemption=200; exact reader decrypted; replay=403; no plaintext DB/writes
+.http://[::1]:80: owner CLI=0; HTTP redemption=200; exact reader decrypted; replay=403; no plaintext DB/writes
+.https://storage.example.invalid:9443: owner CLI=0; HTTP redemption=200; exact reader decrypted; replay=403; no plaintext DB/writes
+.Owner/beacon/reader/session bearers and wrong signer cannot spend test; legitimate signer writes once
+.Redemption commit failure: 403, no device, approved retained; subsequent consumption once only
+.After-PUT SQLite failure: generic403; retry attempted/unknown; writer calls1; revoke still refuses
+.Expiry checked before handoff read; pending revoke persisted on reopened control
+.FCHANNEL_ORDER actual=phone/09d99ccb9b59f6dd8b1a5dafcba3c434.say; documented first channel name=other; IDs aa=phone zz=other
+F
+=================================== FAILURES ===================================
+______________ test_agent_kit_deep_manifest_is_normalized_refusal ______________
+
+tmp_path = PosixPath('/home/delorenj/.hermes/profiles/earshot-pm/cache/scratch/ears84-independent-review-qAtvEmcG/temp/independent-final/test_agent_kit_deep_manifest_i0')
+capsys = <_pytest.capture.CaptureFixture object at 0x74865a8d1a00>
+
+    def test_agent_kit_deep_manifest_is_normalized_refusal(tmp_path,capsys):
+        kit = tmp_path/'deep-kit'
+        kit.mkdir()
+        (kit/'SKILL.md').write_text('data')
+        (kit/'examples.json').write_text('{}')
+        (kit/'agent-kit.json').write_text('['*16000+'0'+']'*16000)
+        # The artifact is only 4001 bytes, well below the accepted per-file cap.
+>       assert main(['agent-kit','inspect','--kit',str(kit)]) == 1
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+../test_independent.py:196: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+src/earshot_relay/cli.py:439: in main
+    return args.fn(args)
+           ^^^^^^^^^^^^^
+src/earshot_relay/agent_kit.py:251: in command
+    data = _read_package(args.kit)
+           ^^^^^^^^^^^^^^^^^^^^^^^
+src/earshot_relay/agent_kit.py:207: in _read_package
+    manifest = json.loads(data["agent-kit.json"])
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/home/delorenj/.local/share/uv/python/cpython-3.12-linux-x86_64-gnu/lib/python3.12/json/__init__.py:346: in loads
+    return _default_decoder.decode(s)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^
+/home/delorenj/.local/share/uv/python/cpython-3.12-linux-x86_64-gnu/lib/python3.12/json/decoder.py:338: in decode
+    obj, end = self.raw_decode(s, idx=_w(s, 0).end())
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <json.decoder.JSONDecoder object at 0x7486661f9b20>
+s = '[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[...]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]'
+idx = 0
+
+    def raw_decode(self, s, idx=0):
+        """Decode a JSON document from ``s`` (a ``str`` beginning with
+        a JSON document) and return a 2-tuple of the Python
+        representation and the index in ``s`` where the document ended.
+    
+        This can be used to decode a JSON document from a string that may
+        have extraneous data at the end.
+    
+        """
+        try:
+>           obj, end = self.scan_once(s, idx)
+                       ^^^^^^^^^^^^^^^^^^^^^^
+E           RecursionError: maximum recursion depth exceeded while decoding a JSON array from a unicode string
+
+/home/delorenj/.local/share/uv/python/cpython-3.12-linux-x86_64-gnu/lib/python3.12/json/decoder.py:354: RecursionError
+_____________ test_test_send_selects_documented_first_channel_name _____________
+
+rig = namespace(settings=Settings(s3_endpoint='http://127.0.0.1:32811', bucket='earshot-test', region='us-east-1', channels=...t-pm/cache/scratch/ears84-independent-review-qAtvEmcG/temp/independent-final/test_test_send_selects_documen0/private'))
+
+    def test_test_send_selects_documented_first_channel_name(rig):
+        # Explicit documented order: lexicographically sorted normal channel names.
+        contract = json.loads(json.dumps(rig.control.contract))
+        contract['channels'] = [{'id':'aa','name':'phone','workspace_id':'ws'},
+                                {'id':'zz','name':'other','workspace_id':'ws'}]
+        settings = replace(rig.settings,control_db=str(rig.private/'order.db'))
+        control = Control.initialize(settings.control_db,settings,contract,TOKEN)
+        pairing = Pairing(control)
+        ref = pairing.start(TOKEN,'speaker',['aa','zz'])['session']
+        sign, enc = ed25519.Ed25519PrivateKey.generate(), x25519.X25519PrivateKey.generate()
+        transcript = dict(pairing.discover(ref),signing_key=encode(sign.public_key().public_bytes_raw()),
+                          encryption_key=encode(enc.public_key().public_bytes_raw()))
+        pairing.claim(ref,transcript['signing_key'],transcript['encryption_key'],
+                      encode(sign.sign(proof_bytes('claim',transcript))))
+        rig.handoff.write_text(json.dumps(dict(rig.value,channels=['phone','other'])))
+        pairing.approve(TOKEN,ref,fingerprint(transcript),rig.handoff)
+        pairing.redeem(ref,fingerprint(transcript),encode(sign.sign(proof_bytes('redeem',transcript))))
+        from earshot_relay.service import Relay
+        relay = Relay(settings,rig.store,rig.writer)
+        request_id = '1'*32
+        payload = {'version':'speaker-test.v1','device':'speaker','enrollment':ref,'request_id':request_id,
+                   'signature':encode(sign.sign(device_proof('send','speaker',ref,request_id)))}
+        with TestClient(create_app(relay,mcp=False),base_url=settings.public_url) as http:
+            response = http.post('/v1/speaker-test/send',json=payload)
+            assert response.status_code == 200 and response.json()['state']=='stored'
+        assert len(rig.writer.writes)==1
+        actual_key = rig.writer.writes[0][0]
+        print('CHANNEL_ORDER actual='+actual_key+'; documented first channel name=other; IDs aa=phone zz=other')
+>       assert actual_key.startswith('other/'), 'one-shot test wrote to ID-first rather than documented name-first channel'
+E       AssertionError: one-shot test wrote to ID-first rather than documented name-first channel
+E       assert False
+E        +  where False = <built-in method startswith of str object at 0x74865aa2d890>('other/')
+E        +    where <built-in method startswith of str object at 0x74865aa2d890> = 'phone/09d99ccb9b59f6dd8b1a5dafcba3c434.say'.startswith
+
+../test_independent.py:228: AssertionError
+=========================== short test summary info ============================
+FAILED ../test_independent.py::test_agent_kit_deep_manifest_is_normalized_refusal
+FAILED ../test_independent.py::test_test_send_selects_documented_first_channel_name
+2 failed, 8 passed in 5.85s
+GUARD denied attempts after self-check: 0; pytest exit: 1

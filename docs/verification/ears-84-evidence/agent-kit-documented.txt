@@ -1,0 +1,5 @@
+GUARD self-check: PASS (external IP, unrelated loopback, DNS, subprocess, shell refused)
+GUARD active: clean HOME; fake S3; metadata disabled; fixture-created loopback listeners only; subprocess denied
+..............................................                           [100%]
+46 passed in 6.35s
+GUARD denied attempts after self-check: 0; pytest exit: 0
