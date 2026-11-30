@@ -178,9 +178,13 @@ A receipt records what the phone did (device playback). It is **not** proof that
 
 ## Development
 
+The test gate exercises real DNS-SD TXT serialization, so development/CI installs
+include the `discovery` extra. It remains optional for runtime-only installs;
+missing it must fail the strict wire test rather than skip that gate.
+
 ```sh
-uv sync
-uv run pytest -q                              # moto-backed; no network or real bucket needed
+uv sync --locked --extra discovery
+uv run --extra discovery pytest -q            # moto-backed; no network or real bucket needed
 uv run python scripts/gen_openapi.py          # regenerate openapi.yaml after API changes
 uv run python scripts/compat_clients.py      # drive real clients (curl, Apprise, ntfy CLI, ...) at an in-process relay; see docs/compat.md
 uv run python scripts/docker_smoke.py         # build the image and test it end to end against moto (Docker)

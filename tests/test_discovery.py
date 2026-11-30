@@ -316,6 +316,14 @@ def test_cli_is_additive_and_does_not_enable_discovery_on_serve(capsys):
     assert error.value.code == 0 and "--enable" in output and "--interface-address" in output
 
 
+@pytest.mark.parametrize("endpoint", ["https://1-2", "https://relay.1-2"])
+def test_numeric_hyphen_hosts_need_an_alphabetic_final_label(endpoint):
+    # Dropping the final-label letter rule must be observable even for one label.
+    with pytest.raises(discovery.DiscoveryError):
+        discovery.Candidate("Relay", endpoint)
+    assert discovery.Candidate("Relay", "https://1-2relay").endpoint == "https://1-2relay"
+
+
 def test_cross_language_contract_vectors():
     path = Path(__file__).resolve().parents[1] / "docs/nearby-relays-v1-vectors.json"
     document = json.loads(path.read_text())

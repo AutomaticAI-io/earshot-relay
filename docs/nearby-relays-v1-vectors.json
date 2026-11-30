@@ -549,6 +549,26 @@
       }
     },
     {
+      "id": "dns-numeric-hyphen-single-label",
+      "valid": false,
+      "display_name": "Relay",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://1-2",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "dns-numeric-hyphen-final-label",
+      "valid": false,
+      "display_name": "Relay",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://relay.1-2",
+        "caps": "pairing.v1"
+      }
+    },
+    {
       "id": "dns-final-leading-digit",
       "valid": false,
       "display_name": "Relay",
