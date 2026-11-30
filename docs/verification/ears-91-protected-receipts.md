@@ -41,10 +41,51 @@ receipt and one-shot test semantics stay separate. Exact wire details live in
   block equality exit 0; content SHA256:
   `31c4384907e886d0dac9527b764b95b77e2a05bae5cab6635c3a8165d33b6a22`.
 
-Full frozen-candidate results will be appended after execution, not inferred
-from these development runs. There is no standalone configured linter in
-`pyproject.toml` or CI; AST syntax + Git whitespace checks are the applicable
-local static checks, not an invented lint pass.
+The frozen-source result table below supersedes these development runs. There is
+no standalone configured linter in `pyproject.toml` or CI; AST syntax + Git
+whitespace checks are the applicable local static checks, not an invented lint pass.
+
+## Frozen source execution results
+
+Tested source checkpoint: `c1b56bceff2e95ad959b3535eef1b6c6c6aab375`,
+from a `git archive` at
+`/home/delorenj/.hermes/profiles/earshot-pm/cache/scratch/ears91-frozen-c1b56bc-QRyL8aRl/tree`.
+The final evidence-only commit contains no `src`, `tests`, `scripts` or OpenAPI
+changes beyond this checkpoint. Reproduce that invariant with
+`git diff c1b56bceff2e95ad959b3535eef1b6c6c6aab375 <final> -- src tests scripts openapi.yaml`.
+A SHA256 comparison of archived/current `device_beacons.py` agreed:
+`4126ea63dfab7473018093c6288713c827b387a675c9cd05145d811461c7e498`.
+
+| Frozen gate | Exit | Observed result |
+|---|---|---|
+| Full documented default suite, explicit `tests`, no selector | **0** | **1293 passed, 7 skipped in 190.97s**, zero deselected |
+| Strict ordinary receipt/recovery + existing pairing/regressions | **0** | **338 passed in 64.21s**, zero deselected |
+| Generated OpenAPI `--check` under full guard | **0** | Committed generated contract equals real app |
+| AST syntax under full guard | **0** | **73 Python files parsed**; no configured standalone linter |
+| Git whitespace, relay base..source checkpoint | **0** | No changed-path whitespace finding |
+| Marked relay/Earshot wire-contract equality | **0** | SHA256 `31c4384907e886d0dac9527b764b95b77e2a05bae5cab6635c3a8165d33b6a22` |
+
+The full run used the committed runner exactly as documented above, a **420s**
+outer timeout and **240s** diagnostic traceback. It finished normally. The strict
+run used a **240s** outer timeout and the existing 45s diagnostic traceback; no
+hang or timeout exit occurred. Each gate's actual `.exit` was read along with its
+output, not inferred from the shell wrapper/background notification. The focused
+338 are included in the full suite, not additional distinct passing tests.
+
+Built-in skips are exactly six opt-in Docker SeaweedFS/Garage provider cases
+(`tests/test_providers.py` lines 167/185/196, two each) and one private-network
+namespace hook (`tests/test_hermes_hook.py:192`). No exclusions were added. The
+strict guard reports three denied attempts after its five self-checks: the three
+TLS terminal variants deliberately attempt a post after their owned fixture
+listener is torn down; they assert that refusal, not live fallback. All five full
+runner self-checks passed before application import.
+
+Raw per-run outputs remain privately in that run root (`full-suite.txt/.exit`,
+`strict.txt/.exit`, `openapi.txt/.exit`, `syntax.txt/.exit`, `boundaries.jsonl`).
+They are **not committed**. The retained in-repo report and exact commands/counts
+are the durable verification evidence; no raw token, handoff, TLS key, outbox or
+SQLite file is copied into Git. Final source/state verification also checks both
+pushed branch heads against remote and preserves shared main unchanged.
 
 ## Reproduce the final source gate
 
