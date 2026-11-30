@@ -149,3 +149,30 @@ permissions, selection UI, installation, physical playback or network reachabili
 Do not enable host multicast/firewall rules or restart services to obtain test
 results; isolated fake registration and socket-free serialization are sufficient
 for the relay adapter's checks.
+
+## Version-1 conformance repair verification
+
+The discovery-only codec repair was checked against 81 authoritative vectors,
+including **22 actual `zeroconf.ServiceInfo.text` payloads** passed to a Kotlin
+consumer: zero acceptance disagreements and zero truth-table errors. Rejected
+producer inputs were labelled negative attribute probes, not claimed as serialized
+records. The same joined harness reproduced a nonzero contract assertion on the
+original producer/consumer revisions (44-case probe: 11 real wires and nine
+acceptance disagreements); the expanded table also rejects the old divergence.
+This is implementer evidence, not independent acceptance or a live LAN claim.
+
+The guarded local suite on relay commit
+`1bbc7db9634d20d0dceae27c8f6647ad469b82f7` reported **917 passed and 100 explicitly
+deselected (not run)**. The strict guard refused external IPs, unrelated loopback,
+DNS, subprocesses and shell in its self-check; it was not relaxed to run the
+excluded operational/provider/media cases. The focused discovery/trust/pairing
+selection passed 174 tests under the same guard (overlapping the broad selection,
+not additional distinct passes). A guarded no-write OpenAPI parity assertion also
+passed. These results are not an unrestricted full-suite, Docker-provider,
+physical-device, advertisement or network interoperability pass.
+
+To reproduce the producer half without networking, use an existing Python
+environment with the discovery extra and run the serializer command above. A
+joined runner must compile the actual receiver, validate vector-content identity,
+and fail on either producer/consumer disagreement or truth-table error. Keep the
+existing manual origin codec unchanged when extending discovery's closed subset.
