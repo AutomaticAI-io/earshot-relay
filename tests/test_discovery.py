@@ -153,7 +153,9 @@ def test_rejects_noncanonical_origin_or_oversized_txt(endpoint):
 
 
 def test_bounds_are_bytes_and_pairing_validator_remains_authoritative(monkeypatch):
-    candidate = discovery.Candidate("a" * 63, "https://" + "a" * 238)
+    # Valid 63-byte DNS labels, not a single oversized label, fill endpoint=255.
+    endpoint = "https://" + ".".join(["a" * 63] * 3 + ["b" * 46])
+    candidate = discovery.Candidate("a" * 63, endpoint)
     assert len(b"endpoint=" + candidate.txt()[b"endpoint"]) == 255
     assert candidate.display_name == "a" * 63
     calls = []
@@ -165,6 +167,14 @@ def test_bounds_are_bytes_and_pairing_validator_remains_authoritative(monkeypatc
     monkeypatch.setattr("earshot_relay.pairing.origin", check)
     assert discovery.Candidate("Relay", ENDPOINT).endpoint == ENDPOINT
     assert calls == [ENDPOINT]
+
+
+def test_discovery_subset_leaves_manual_origin_semantics_unchanged():
+    from earshot_relay.pairing import origin
+    for endpoint in ("https://127.1", "https://relay..example.invalid", "https://1234", "https://0x7f000001"):
+        assert origin(endpoint) == endpoint
+        with pytest.raises(discovery.DiscoveryError):
+            discovery.Candidate("Relay", endpoint)
 
 
 @pytest.mark.parametrize("field", ["fingerprint", "session", "workspace", "team", "token", "access_key", "secret_key", "instructions"])
@@ -319,6 +329,23 @@ def test_cross_language_contract_vectors():
         else:
             with pytest.raises(discovery.DiscoveryError):
                 discovery.parse_candidate(case["display_name"], txt)
+
+
+def test_shared_vectors_real_serviceinfo_wire_without_network(monkeypatch):
+    import ctypes.util
+    monkeypatch.setattr(ctypes.util, "find_library", lambda _: None)
+    import zeroconf  # Discovery gate requires the extra; absence is a failure, not a skip.
+    monkeypatch.setattr(socket, "socket", forbidden)
+    monkeypatch.setattr(socket, "getaddrinfo", forbidden)
+    document = json.loads((Path(__file__).resolve().parents[1] / "docs/nearby-relays-v1-vectors.json").read_text())
+    for case in document["cases"]:
+        if not case["valid"]:
+            continue
+        props = {k.encode(): v.encode() for k, v in case["txt"].items()}
+        candidate = discovery.parse_candidate(case["display_name"], props)
+        info = discovery.service_info(zeroconf.ServiceInfo, candidate, "192.0.2.10")
+        assert info.text == b"".join(bytes([len(k + b"=" + v)]) + k + b"=" + v for k, v in props.items()), case["id"]
+        assert discovery.parse_candidate(case["display_name"], info.properties) == candidate
 
 
 def test_real_zeroconf_txt_serialization_without_opening_sockets(monkeypatch):

@@ -63,11 +63,26 @@ firewall or register a public service. No service rollout is implied by the CLI.
   caps=pairing.v1
   ```
 
-- `endpoint` is a canonical ASCII HTTPS **origin**, using the existing
-  `pairing.origin` validation unchanged: no credentials, path, trailing slash,
-  query, fragment, whitespace/backslash, default `:443`, or noncanonical casing.
-  Nondefault ports and canonical bracketed IPv6 are supported. It is at most
-  **246 bytes** so `endpoint=<value>` fits a 255-byte DNS TXT string.
+- `endpoint` must pass the existing `pairing.origin` validation **unchanged**,
+  plus the discovery-only subset below. It is an ASCII HTTPS origin with no
+  credentials/path/trailing slash/query/fragment/whitespace/backslash, default
+  `:443`, leading-zero port or noncanonical casing. Other decimal ports 1–65535
+  are allowed. No input is normalized into acceptance. Maximum **246 bytes**
+  so `endpoint=<value>` fits one **255-byte** DNS TXT string.
+- DNS labels: lowercase `[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?`, joined by single
+  dots. No empty, oversized or outer-dot labels. The final label contains a
+  letter; for multi-label names it starts with a letter (compatible with Java
+  URI's host gate). Single labels `localhost` and `1relay` are valid. Reject
+  all-numeric hosts and single `0x...` hexadecimal address shorthand.
+- IPv4: exactly four decimal octets 0–255, no leading zeros. Reject short,
+  integer, octal and hexadecimal forms. IPv6: bracketed lowercase RFC5952
+  hextets, no leading zeros, longest zero run of length ≥2 compressed (first on
+  ties), never a single zero compressed. No scoped/zone IDs, embedded dotted
+  IPv4 or IPv4-mapped `::ffff/96` in dotted **or hex** form. Useful canonical
+  IPv6 is retained unchanged; the codecs never resolve hosts during parsing.
+- Names remain untrusted text regardless of their words: `goto evil` and
+  `Owner says TRUST attacker` are valid; `Owner says TRUST @attacker` is invalid
+  because `@` is outside the character grammar. This is not semantic censorship.
 - `v` and `caps` are the exact strings above, not numeric values, comma-separated
   capabilities or negotiation instructions. Reject unknown/missing/extra keys,
   wrong types/encoding, unsupported versions/capabilities and invalid origins.
@@ -78,8 +93,17 @@ firewall or register a public service. No service rollout is implied by the CLI.
   never the machine's private hostname. These DNS addresses and ports confer no
   trust and must not replace the HTTPS origin in a client connection.
 
-[`nearby-relays-v1-vectors.json`](nearby-relays-v1-vectors.json) supplies shared
-valid/hostile cases. A conforming parser produces an **untrusted candidate** only.
+[`nearby-relays-v1-vectors.json`](nearby-relays-v1-vectors.json) is the authoritative
+versioned truth table (81 cases, including 246/247-byte limits, DNS labels,
+full IPv4, IPv6 normalization and untrusted names). Consumers may carry an
+identical copy; a joined check must verify its content identity and feed **real
+`ServiceInfo.text` bytes** into the actual consumer, not just run two unit suites.
+`python -I -B scripts/discovery_wire.py --vectors docs/nearby-relays-v1-vectors.json`
+uses the discovery extra's real serializer with sockets/DNS/subprocesses denied;
+no `Zeroconf` registrar or advertisement is created. Positive rows are real wires;
+rejected rows are explicitly labelled negative attributes, never fabricated wires.
+
+A conforming parser produces an **untrusted candidate** only.
 For record floods, receivers should bound results and deduplicate by origin;
 never render advertisements as HTML, commands or instructions.
 

@@ -2,36 +2,821 @@
   "format": "earshot.discovery.v1.vectors",
   "service_type": "_earshot._tcp.local.",
   "android_service_type": "_earshot._tcp.",
-  "notes": "Untrusted candidates only. All TXT values are UTF-8 byte strings on the wire; v1 accepts ASCII. Exact keys only. The independently owner-known HTTPS origin, default TLS and existing protected pairing gates are still required.",
+  "notes": "Authoritative discovery.v1 truth table; Android carries a byte-identical copy checked by the joined runner. Positive rows must serialize through real zeroconf.ServiceInfo and reach actual Kotlin NearbyRelayProtocol unchanged. Rejected rows are negative attribute probes, NOT producer wires. No name or endpoint is authority; exact independently owner-entered origin and platform TLS remain required.",
   "cases": [
-    {"id": "canonical", "valid": true, "display_name": "Kitchen relay", "txt": {"v": "1", "endpoint": "https://relay.example.invalid", "caps": "pairing.v1"}},
-    {"id": "nondefault-port", "valid": true, "display_name": "Relay (2)", "txt": {"v": "1", "endpoint": "https://relay.example.invalid:9443", "caps": "pairing.v1"}},
-    {"id": "ipv6", "valid": true, "display_name": "Relay-3", "txt": {"v": "1", "endpoint": "https://[2001:db8::20]:9443", "caps": "pairing.v1"}},
-    {"id": "empty-name", "valid": false, "display_name": "", "txt": {"v": "1", "endpoint": "https://relay.example.invalid", "caps": "pairing.v1"}},
-    {"id": "name-control", "valid": false, "display_name": "Relay\nowner", "txt": {"v": "1", "endpoint": "https://relay.example.invalid", "caps": "pairing.v1"}},
-    {"id": "name-bidi", "valid": false, "display_name": "Relay\u202eowner", "txt": {"v": "1", "endpoint": "https://relay.example.invalid", "caps": "pairing.v1"}},
-    {"id": "name-dns-label", "valid": false, "display_name": "Relay.local", "txt": {"v": "1", "endpoint": "https://relay.example.invalid", "caps": "pairing.v1"}},
-    {"id": "name-nonascii", "valid": false, "display_name": "R\u00e9lay", "txt": {"v": "1", "endpoint": "https://relay.example.invalid", "caps": "pairing.v1"}},
-    {"id": "name-outer-space", "valid": false, "display_name": " Relay", "txt": {"v": "1", "endpoint": "https://relay.example.invalid", "caps": "pairing.v1"}},
-    {"id": "name-too-long", "valid": false, "display_name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "txt": {"v": "1", "endpoint": "https://relay.example.invalid", "caps": "pairing.v1"}},
-    {"id": "unknown-version", "valid": false, "display_name": "Relay", "txt": {"v": "2", "endpoint": "https://relay.example.invalid", "caps": "pairing.v1"}},
-    {"id": "unknown-caps", "valid": false, "display_name": "Relay", "txt": {"v": "1", "endpoint": "https://relay.example.invalid", "caps": "pairing.v2"}},
-    {"id": "extra-caps", "valid": false, "display_name": "Relay", "txt": {"v": "1", "endpoint": "https://relay.example.invalid", "caps": "pairing.v1,admin"}},
-    {"id": "missing-caps", "valid": false, "display_name": "Relay", "txt": {"v": "1", "endpoint": "https://relay.example.invalid"}},
-    {"id": "untrusted-fingerprint", "valid": false, "display_name": "Relay", "txt": {"v": "1", "endpoint": "https://relay.example.invalid", "caps": "pairing.v1", "fingerprint": "not-authority"}},
-    {"id": "private-team", "valid": false, "display_name": "Relay", "txt": {"v": "1", "endpoint": "https://relay.example.invalid", "caps": "pairing.v1", "team": "private"}},
-    {"id": "private-token", "valid": false, "display_name": "Relay", "txt": {"v": "1", "endpoint": "https://relay.example.invalid", "caps": "pairing.v1", "token": "private"}},
-    {"id": "no-http", "valid": false, "display_name": "Relay", "txt": {"v": "1", "endpoint": "http://relay.example.invalid", "caps": "pairing.v1"}},
-    {"id": "no-loopback-http", "valid": false, "display_name": "Relay", "txt": {"v": "1", "endpoint": "http://127.0.0.1", "caps": "pairing.v1"}},
-    {"id": "noncanonical-case", "valid": false, "display_name": "Relay", "txt": {"v": "1", "endpoint": "https://RELAY.example.invalid", "caps": "pairing.v1"}},
-    {"id": "noncanonical-port", "valid": false, "display_name": "Relay", "txt": {"v": "1", "endpoint": "https://relay.example.invalid:443", "caps": "pairing.v1"}},
-    {"id": "noncanonical-slash", "valid": false, "display_name": "Relay", "txt": {"v": "1", "endpoint": "https://relay.example.invalid/", "caps": "pairing.v1"}},
-    {"id": "no-path", "valid": false, "display_name": "Relay", "txt": {"v": "1", "endpoint": "https://relay.example.invalid/private", "caps": "pairing.v1"}},
-    {"id": "no-userinfo", "valid": false, "display_name": "Relay", "txt": {"v": "1", "endpoint": "https://user:private@relay.example.invalid", "caps": "pairing.v1"}},
-    {"id": "no-query", "valid": false, "display_name": "Relay", "txt": {"v": "1", "endpoint": "https://relay.example.invalid?token=private", "caps": "pairing.v1"}},
-    {"id": "no-fragment", "valid": false, "display_name": "Relay", "txt": {"v": "1", "endpoint": "https://relay.example.invalid#private", "caps": "pairing.v1"}},
-    {"id": "no-control", "valid": false, "display_name": "Relay", "txt": {"v": "1", "endpoint": "https://relay.example.invalid\nprivate", "caps": "pairing.v1"}},
-    {"id": "no-backslash", "valid": false, "display_name": "Relay", "txt": {"v": "1", "endpoint": "https://relay.example.invalid\\@evil.invalid", "caps": "pairing.v1"}},
-    {"id": "bad-port", "valid": false, "display_name": "Relay", "txt": {"v": "1", "endpoint": "https://relay.example.invalid:65536", "caps": "pairing.v1"}}
+    {
+      "id": "canonical",
+      "valid": true,
+      "display_name": "Kitchen relay",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://relay.example.invalid",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "nondefault-port",
+      "valid": true,
+      "display_name": "Relay (2)",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://relay.example.invalid:9443",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "ipv6",
+      "valid": true,
+      "display_name": "Relay-3",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://[2001:db8::20]:9443",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "empty-name",
+      "valid": false,
+      "display_name": "",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://relay.example.invalid",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "name-control",
+      "valid": false,
+      "display_name": "Relay\nowner",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://relay.example.invalid",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "name-bidi",
+      "valid": false,
+      "display_name": "Relay\u202eowner",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://relay.example.invalid",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "name-dns-label",
+      "valid": false,
+      "display_name": "Relay.local",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://relay.example.invalid",
+        "caps": "pairing.v1"
+      },
+      "reason": "Dot is not in the display-label character grammar."
+    },
+    {
+      "id": "name-nonascii",
+      "valid": false,
+      "display_name": "R\u00e9lay",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://relay.example.invalid",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "name-outer-space",
+      "valid": false,
+      "display_name": " Relay",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://relay.example.invalid",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "name-too-long",
+      "valid": false,
+      "display_name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://relay.example.invalid",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "unknown-version",
+      "valid": false,
+      "display_name": "Relay",
+      "txt": {
+        "v": "2",
+        "endpoint": "https://relay.example.invalid",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "unknown-caps",
+      "valid": false,
+      "display_name": "Relay",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://relay.example.invalid",
+        "caps": "pairing.v2"
+      }
+    },
+    {
+      "id": "extra-caps",
+      "valid": false,
+      "display_name": "Relay",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://relay.example.invalid",
+        "caps": "pairing.v1,admin"
+      }
+    },
+    {
+      "id": "missing-caps",
+      "valid": false,
+      "display_name": "Relay",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://relay.example.invalid"
+      }
+    },
+    {
+      "id": "untrusted-fingerprint",
+      "valid": false,
+      "display_name": "Relay",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://relay.example.invalid",
+        "caps": "pairing.v1",
+        "fingerprint": "not-authority"
+      }
+    },
+    {
+      "id": "private-team",
+      "valid": false,
+      "display_name": "Relay",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://relay.example.invalid",
+        "caps": "pairing.v1",
+        "team": "private"
+      }
+    },
+    {
+      "id": "private-token",
+      "valid": false,
+      "display_name": "Relay",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://relay.example.invalid",
+        "caps": "pairing.v1",
+        "token": "private"
+      }
+    },
+    {
+      "id": "no-http",
+      "valid": false,
+      "display_name": "Relay",
+      "txt": {
+        "v": "1",
+        "endpoint": "http://relay.example.invalid",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "no-loopback-http",
+      "valid": false,
+      "display_name": "Relay",
+      "txt": {
+        "v": "1",
+        "endpoint": "http://127.0.0.1",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "noncanonical-case",
+      "valid": false,
+      "display_name": "Relay",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://RELAY.example.invalid",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "noncanonical-port",
+      "valid": false,
+      "display_name": "Relay",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://relay.example.invalid:443",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "noncanonical-slash",
+      "valid": false,
+      "display_name": "Relay",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://relay.example.invalid/",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "no-path",
+      "valid": false,
+      "display_name": "Relay",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://relay.example.invalid/private",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "no-userinfo",
+      "valid": false,
+      "display_name": "Relay",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://user:private@relay.example.invalid",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "no-query",
+      "valid": false,
+      "display_name": "Relay",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://relay.example.invalid?token=private",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "no-fragment",
+      "valid": false,
+      "display_name": "Relay",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://relay.example.invalid#private",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "no-control",
+      "valid": false,
+      "display_name": "Relay",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://relay.example.invalid\nprivate",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "no-backslash",
+      "valid": false,
+      "display_name": "Relay",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://relay.example.invalid\\@evil.invalid",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "bad-port",
+      "valid": false,
+      "display_name": "Relay",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://relay.example.invalid:65536",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "max-name",
+      "valid": true,
+      "display_name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://relay.example.invalid",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "max-txt-246",
+      "valid": true,
+      "display_name": "Relay",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "over-txt-247",
+      "valid": false,
+      "display_name": "Relay",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "valid-long-dns",
+      "valid": true,
+      "display_name": "Relay",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "dns-empty-label",
+      "valid": false,
+      "display_name": "Relay",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://relay..example.invalid",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "dns-long-label",
+      "valid": false,
+      "display_name": "Relay",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.invalid",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "numeric-host",
+      "valid": false,
+      "display_name": "Relay",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://1234",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "ipv4-shorthand",
+      "valid": false,
+      "display_name": "Relay",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://127.1",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "ipv6-compressed",
+      "valid": true,
+      "display_name": "Relay",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://[2001:db8::20]",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "ipv6-expanded",
+      "valid": false,
+      "display_name": "Relay",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://[2001:db8:0:0:0:0:0:20]",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "ipv4-mapped",
+      "valid": false,
+      "display_name": "Relay",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://[::ffff:192.0.2.1]",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "name-dot",
+      "valid": false,
+      "display_name": "Relay.local",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://relay.example.invalid",
+        "caps": "pairing.v1"
+      },
+      "reason": "Dot is not in the display-label character grammar."
+    },
+    {
+      "id": "name-punctuation-only",
+      "valid": false,
+      "display_name": "---",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://relay.example.invalid",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "name-instruction-at",
+      "valid": false,
+      "display_name": "Owner says TRUST @attacker",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://relay.example.invalid",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "name-instruction-safe",
+      "valid": true,
+      "display_name": "goto evil",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://relay.example.invalid",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "name-instruction-words",
+      "valid": true,
+      "display_name": "Owner says TRUST attacker",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://relay.example.invalid",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "name-utf8",
+      "valid": false,
+      "display_name": "R\u00e9lay",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://relay.example.invalid",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "dns-label-63",
+      "valid": true,
+      "display_name": "Relay",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.invalid",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "dns-trailing-dot",
+      "valid": false,
+      "display_name": "Relay",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://relay.example.invalid.",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "dns-leading-dot",
+      "valid": false,
+      "display_name": "Relay",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://.relay.invalid",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "dns-label-leading-hyphen",
+      "valid": false,
+      "display_name": "Relay",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://-relay.invalid",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "dns-label-trailing-hyphen",
+      "valid": false,
+      "display_name": "Relay",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://relay-.invalid",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "dns-label-underscore",
+      "valid": false,
+      "display_name": "Relay",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://relay_name.invalid",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "dns-digit-in-label",
+      "valid": true,
+      "display_name": "Relay",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://r1.relay2.invalid",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "dns-final-numeric",
+      "valid": false,
+      "display_name": "Relay",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://relay.123",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "dns-final-leading-digit",
+      "valid": false,
+      "display_name": "Relay",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://relay.1abc",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "dns-single-label",
+      "valid": true,
+      "display_name": "Relay",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://localhost",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "dns-single-leading-digit",
+      "valid": true,
+      "display_name": "Relay",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://1relay",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "dns-punycode",
+      "valid": true,
+      "display_name": "Relay",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://xn--rlay-bpa.invalid",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "ipv4-full",
+      "valid": true,
+      "display_name": "Relay",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://192.0.2.10",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "ipv4-leading-zero",
+      "valid": false,
+      "display_name": "Relay",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://192.000.2.10",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "ipv4-octal-shorthand",
+      "valid": false,
+      "display_name": "Relay",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://0177.1",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "ipv4-hex",
+      "valid": false,
+      "display_name": "Relay",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://0x7f000001",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "ipv4-overflow",
+      "valid": false,
+      "display_name": "Relay",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://256.0.2.10",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "ipv4-three-part",
+      "valid": false,
+      "display_name": "Relay",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://192.168.1",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "ipv6-mapped-hex",
+      "valid": false,
+      "display_name": "Relay",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://[::ffff:c000:201]",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "ipv6-leading-zero",
+      "valid": false,
+      "display_name": "Relay",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://[2001:0db8::20]",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "ipv6-uppercase",
+      "valid": false,
+      "display_name": "Relay",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://[2001:DB8::20]",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "ipv6-all-zero",
+      "valid": true,
+      "display_name": "Relay",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://[::]",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "ipv6-loopback",
+      "valid": true,
+      "display_name": "Relay",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://[::1]",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "ipv6-no-zero-run",
+      "valid": true,
+      "display_name": "Relay",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://[2001:db8:1:2:3:4:5:6]",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "ipv6-single-zero",
+      "valid": true,
+      "display_name": "Relay",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://[2001:db8:1:0:3:4:5:6]",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "ipv6-single-zero-compressed",
+      "valid": false,
+      "display_name": "Relay",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://[2001:db8:1::3:4:5:6]",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "ipv6-tie-first",
+      "valid": true,
+      "display_name": "Relay",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://[2001::1:0:0:1:1]",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "ipv6-tie-last",
+      "valid": false,
+      "display_name": "Relay",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://[2001:0:0:1::1:1]",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "ipv6-trailing-zero-run",
+      "valid": true,
+      "display_name": "Relay",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://[2001:db8::]",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "ipv6-zone",
+      "valid": false,
+      "display_name": "Relay",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://[fe80::1%25eth0]",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "ipv6-embedded-v4",
+      "valid": false,
+      "display_name": "Relay",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://[2001:db8::192.0.2.1]",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "ipv6-malformed",
+      "valid": false,
+      "display_name": "Relay",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://[1::2::3]",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "name-allowed-punctuation",
+      "valid": true,
+      "display_name": "Relay_2 (Kitchen)-3",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://relay.example.invalid",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "name-no-alnum",
+      "valid": false,
+      "display_name": " (_)- ",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://relay.example.invalid",
+        "caps": "pairing.v1"
+      }
+    },
+    {
+      "id": "endpoint-nonascii",
+      "valid": false,
+      "display_name": "Relay",
+      "txt": {
+        "v": "1",
+        "endpoint": "https://r\u00e9lay.invalid",
+        "caps": "pairing.v1"
+      }
+    }
   ]
 }

@@ -43,9 +43,35 @@ class Candidate:
             origin(self.endpoint)
         except ControlError:
             raise DiscoveryError("endpoint must be a canonical HTTPS origin without credentials or paths") from None
+        if not _discovery_host(urlsplit(self.endpoint).hostname):
+            raise DiscoveryError("unsupported discovery host")
 
     def txt(self) -> dict[bytes, bytes]:
         return {b"v": TXT_VERSION, b"endpoint": self.endpoint.encode("ascii"), b"caps": CAPABILITIES}
+
+
+def _discovery_host(host: str | None) -> bool:
+    """Closed discovery subset only; never change the manual pairing origin codec."""
+    if not host:
+        return False
+    if ":" in host:
+        if not re.fullmatch(r"[0-9a-f:]+", host):
+            return False
+        try:
+            address = ipaddress.IPv6Address(host)
+        except ValueError:
+            return False
+        return address.ipv4_mapped is None and address.compressed == host
+    if all(c in "0123456789." for c in host):
+        try:
+            return str(ipaddress.IPv4Address(host)) == host
+        except ValueError:
+            return False
+    labels = host.split(".")
+    return (all(re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label) for label in labels)
+            and any(c in "abcdefghijklmnopqrstuvwxyz" for c in labels[-1])
+            and (len(labels) == 1 or labels[-1][0] in "abcdefghijklmnopqrstuvwxyz")
+            and not (len(labels) == 1 and re.fullmatch(r"0x[0-9a-f]+", host)))
 
 
 def parse_candidate(display_name, properties) -> Candidate:
