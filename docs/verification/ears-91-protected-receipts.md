@@ -325,3 +325,15 @@ handed-back candidate, or archive both final heads for independent re-review.
 Worker-owned reruns of reviewer probes are **not independent reapproval**.
 Actual EARS-73 CLI AC5 and parent-named Android adoption remain open independently
 of these repairs; no EARS-73 files, ticket state, live services or IAM were changed.
+
+### Concurrent main advance and final integration boundary
+
+Relay `origin/main` advanced during the frozen gates from the recorded base to
+`784c99c727f57a5382104280923df74e3ddee035` (EARS-86 pairing validation and its
+review evidence). A read-only `git merge-tree --write-tree` check against the
+repaired candidate exits **0**, without conflicts; it does not move either
+branch or qualify the combined tree. No rebase, merge or landing was performed.
+The source/test results above qualify the exact handed-back candidate on its
+recorded base, **not** the as-yet untested integration with newer main. Parent
+owns integration, invalidated combined-tree checks and independent exact-head
+reapproval before landing. Earshot remote main remains at its recorded base.
