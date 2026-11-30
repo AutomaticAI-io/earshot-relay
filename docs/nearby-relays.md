@@ -94,7 +94,7 @@ firewall or register a public service. No service rollout is implied by the CLI.
   trust and must not replace the HTTPS origin in a client connection.
 
 [`nearby-relays-v1-vectors.json`](nearby-relays-v1-vectors.json) is the authoritative
-versioned truth table (81 cases, including 246/247-byte limits, DNS labels,
+versioned truth table (83 cases, including 246/247-byte limits, DNS labels,
 full IPv4, IPv6 normalization and untrusted names). Consumers may carry an
 identical copy; a joined check must verify its content identity and feed **real
 `ServiceInfo.text` bytes** into the actual consumer, not just run two unit suites.
@@ -176,3 +176,51 @@ environment with the discovery extra and run the serializer command above. A
 joined runner must compile the actual receiver, validate vector-content identity,
 and fail on either producer/consumer disagreement or truth-table error. Keep the
 existing manual origin codec unchanged when extending discovery's closed subset.
+
+## Test-install and provenance follow-up
+
+The earlier 81-case result remains historical. External quality review then found
+a test-install defect: the strict real-wire test imports optional `zeroconf`, but
+both CI test jobs and the development loop omitted the discovery extra. On the
+prior source, a clean locked Python **3.12.10** install without extras reproduced
+**one failed test**, `ModuleNotFoundError: No module named 'zeroconf'`. The same
+strict test passed after installing the extra; it was not replaced by a skip.
+Runtime-only discovery remains optional. Both CI test installs and README now
+use `uv sync --locked --extra discovery`; two source-contract tests protect that
+installation contract and optional-runtime dependency declaration.
+
+Implementer checks on `faa35caf88cc92dceca4736a6775c16380bca724`:
+
+- Locked install with `--extra discovery --offline` on Python **3.12.10** succeeded
+  (85 installed packages, zeroconf 0.154.0). `uv run` without an extra flag retained
+  that installed extra. Python **3.11.12** and **3.13.7** offline attempts failed
+  because their locked `pydantic-core` wheels were not cached; those matrix legs
+  were **not executed or claimed passing**. No package download was attempted.
+- Guarded safe broad selection: **921 passed, 100 deselected/not run**, 16 boundary
+  refusals after guard self-check. Focused discovery/CI/trust/pairing: **178 passed**,
+  zero boundary refusals, overlapping the 921. This is not unrestricted pytest or
+  a dispatched CI/image run. The same original guard scripts were retained.
+- The first broad invocation inside Bubblewrap failed **32 tests + 135 setup
+  errors** (754 passed): its user namespace mapped root-owned path ancestors to
+  UID 65534, which the existing private-directory checks correctly refused. A
+  rerun without that namespace wrapper, still using the unchanged clean-environment
+  socket/DNS/process guard, produced the 921-pass result above. The failure remains
+  recorded; no product directory-security rule or test guard was relaxed.
+- Added invalid `https://1-2` and `https://relay.1-2` vectors; direct tests preserve
+  valid `https://1-2relay`. Both consumer copies now have **83 vectors**, SHA-256
+  `3b1520c320129d7e86a1c18c7c6cc5c90031fb95bc37daf05331e516b173302f`.
+  Removing only the final-label-letter rule in a disposable relay copy produces
+  **two failures / three selected tests**; unchanged baseline passes all three.
+  Production code/global pairing semantics were not changed.
+- Actual serialized-wire join: **83 cases / 22 real payloads / zero divergences or
+  truth errors**. The producer script, product sources, receiver harness and both
+  vector copies were obtained from their explicitly named committed revisions.
+  Poisoning working-copy producer/harness/vector files in disposable local clones
+  did not change either run's results or four-role input identities. Historical
+  regressions explicitly identify old product codecs and newer harness revisions;
+  vectors supplied as external probes are hashed and labelled separately.
+
+These are implementer results, not final independent approval. No live multicast,
+LAN, services, credentials, IAM, phone, release, image publication or deployment
+was exercised. Publication of the ticket source branch can trigger existing CI
+normally; no workflow was dispatched by the implementer.
