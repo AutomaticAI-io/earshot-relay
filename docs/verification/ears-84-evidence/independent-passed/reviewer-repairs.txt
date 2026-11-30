@@ -1,0 +1,21 @@
+GUARD self-check: PASS (external IP, unrelated loopback, DNS, subprocess, shell refused)
+GUARD active: clean HOME; fake S3; metadata disabled; fixture-created loopback listeners only; subprocess denied
+challenge: unknown ref =403; bytes/modes/inodes/mtime/ctime/entries unchanged; no write transaction
+.claim: unknown ref =403; bytes/modes/inodes/mtime/ctime/entries unchanged; no write transaction
+.redeem: unknown ref =403; bytes/modes/inodes/mtime/ctime/entries unchanged; no write transaction
+.challenge: revoke between read precheck and transaction =403; no enrollment/no envelope/no PUT
+.claim: revoke between read precheck and transaction =403; no enrollment/no envelope/no PUT
+.redeem: revoke between read precheck and transaction =403; no enrollment/no envelope/no PUT
+.EXCLUSIVE: known-session challenge blocked until release; health=0.0025s; recovers 200
+.IMMEDIATE: known-session challenge blocked until release; health=0.0022s; recovers 200
+.agent-kit.json body=32010: parser/depth refusal normalized; all metadata and bytes unchanged
+.examples.json body=32010: parser/depth refusal normalized; all metadata and bytes unchanged
+.agent-kit.json body=394: parser/depth refusal normalized; all metadata and bytes unchanged
+.examples.json body=394: parser/depth refusal normalized; all metadata and bytes unchanged
+.agent-kit.json body=3: parser/depth refusal normalized; all metadata and bytes unchanged
+.examples.json body=3: parser/depth refusal normalized; all metadata and bytes unchanged
+.agent-kit.json body=20011: parser/depth refusal normalized; all metadata and bytes unchanged
+.examples.json body=20011: parser/depth refusal normalized; all metadata and bytes unchanged
+.
+16 passed in 4.28s
+GUARD denied attempts after self-check: 0; pytest exit: 0
