@@ -252,16 +252,17 @@ regeneration; zero post-self-check guard denials. Zip-bomb peaks were **97,467**
 bytes (report) and **95,222** bytes (disconnect). Snapshot:
 `/home/delorenj/.hermes/profiles/earshot-pm/cache/scratch/ears91-repair-dev2-ENOwqUTU`.
 
-### Repaired frozen candidate verification
+### Historical repaired frozen candidate verification (before main integration)
 
 Frozen relay source: `897c8c7725a553daa3c7ed964997fc34fb22dccf`.
 Frozen matching Earshot contract: `474453e0ae4f1772ff3dcb71ed9c576d17fb9005`.
-Final evidence commits change only verification prose. The following invariant
-must hold against the final handback heads:
+The pre-integration evidence heads preserved those bytes. This historical
+invariant applies to relay `d41c6ca3d3076d839f92d3576be4f363ae96a95c` and
+Earshot `73756b17ade5b7f80cbf2e59ee6f5ab64ca295d1`, not later main integration:
 
 ```sh
-git diff --exit-code 897c8c7725a553daa3c7ed964997fc34fb22dccf <relay-final> -- src tests scripts openapi.yaml docs/device-pairing.md
-git -C /home/delorenj/code/earshot/.worktrees/ears-91-receipt-contract diff --exit-code 474453e0ae4f1772ff3dcb71ed9c576d17fb9005 <earshot-final> -- SPEC.md
+git diff --exit-code 897c8c7725a553daa3c7ed964997fc34fb22dccf d41c6ca3d3076d839f92d3576be4f363ae96a95c -- src tests scripts openapi.yaml docs/device-pairing.md
+git -C /home/delorenj/code/earshot/.worktrees/ears-91-receipt-contract diff --exit-code 474453e0ae4f1772ff3dcb71ed9c576d17fb9005 73756b17ade5b7f80cbf2e59ee6f5ab64ca295d1 -- SPEC.md
 ```
 
 | Repaired frozen gate | Actual exit/result |
@@ -326,14 +327,129 @@ Worker-owned reruns of reviewer probes are **not independent reapproval**.
 Actual EARS-73 CLI AC5 and parent-named Android adoption remain open independently
 of these repairs; no EARS-73 files, ticket state, live services or IAM were changed.
 
-### Concurrent main advance and final integration boundary
+### Historical concurrent-main boundary (superseded below)
 
-Relay `origin/main` advanced during the frozen gates from the recorded base to
-`784c99c727f57a5382104280923df74e3ddee035` (EARS-86 pairing validation and its
-review evidence). A read-only `git merge-tree --write-tree` check against the
-repaired candidate exits **0**, without conflicts; it does not move either
-branch or qualify the combined tree. No rebase, merge or landing was performed.
-The source/test results above qualify the exact handed-back candidate on its
-recorded base, **not** the as-yet untested integration with newer main. Parent
-owns integration, invalidated combined-tree checks and independent exact-head
-reapproval before landing. Earshot remote main remains at its recorded base.
+Relay `origin/main` advanced during the repair gates to
+`784c99c727f57a5382104280923df74e3ddee035` (EARS-86). The initial tree-only
+preflight was conflict-free but not integration. The worker then integrated main
+and reran combined-tree gates as directed; that execution is recorded below.
+
+## Latest-main integration and combined-tree verification
+
+The worker ran `git -c merge.autostash=false pull --no-rebase origin main` in
+**each existing owned worktree**, after confirming a clean index/worktree.
+No stash, reset, branch switch, manual conflict resolution or shared-main landing
+was used. Relay merged cleanly using `ort`:
+
+- Pre-integration relay candidate: `d41c6ca3d3076d839f92d3576be4f363ae96a95c`.
+- Integrated relay main: `784c99c727f57a5382104280923df74e3ddee035`.
+- Pushed merge/source checkpoint: `f1cb7fab72dbd86b259522845f3e8eea8baae5aa`.
+- Merge parents: the two SHAs above, in that order.
+- Whole merge-tree object: `299118a2f5d66921fb28fc54057cce4511bf1c45`; exact
+  equality with `git merge-tree --write-tree <pre-integration> <main>` passed.
+- Earshot pull reported **Already up to date**: main remains
+  `dba9ecb81238d4d5f7a62c7daf9c60e45a48b48e`, candidate then
+  `73756b17ade5b7f80cbf2e59ee6f5ab64ca295d1`. `SPEC.md` remains identical to
+  `474453e0ae4f1772ff3dcb71ed9c576d17fb9005`.
+
+### Source-tree comparison
+
+Relative to the prior relay candidate, executable/test inputs changed **only** in
+`src/earshot_relay/pairing.py`, `src/earshot_relay/pairing_api.py` and new
+`tests/test_pairing_validation.py`, imported unmodified from current main. The
+preexisting pairing documentation gained EARS-86's 10 added/2 removed lines;
+EARS-91's marked block is unchanged. EARS-86's verification directory was also
+imported unmodified. No EARS-91 executable, receipt test, runner or OpenAPI bytes
+changed during integration. Both comparison commands exit 0:
+
+```sh
+git diff --exit-code 784c99c727f57a5382104280923df74e3ddee035 f1cb7fab72dbd86b259522845f3e8eea8baae5aa -- src/earshot_relay/pairing.py src/earshot_relay/pairing_api.py tests/test_pairing_validation.py docs/verification/ears-86
+git diff --exit-code d41c6ca3d3076d839f92d3576be4f363ae96a95c f1cb7fab72dbd86b259522845f3e8eea8baae5aa -- src/earshot_relay/device_beacons.py src/earshot_relay/device_beacon_api.py src/earshot_relay/device_beacon_client.py src/earshot_relay/service.py src/earshot_relay/api.py tests/test_device_beacons.py tests/test_device_beacon_recovery.py tests/test_device_beacon_review.py scripts openapi.yaml
+```
+
+Final verification commits change **only this record and its Earshot counterpart**.
+The final relay head must equal the tested merge for `src tests scripts
+openapi.yaml docs/device-pairing.md`; the final Earshot head must equal
+`73756b17ade5b7f80cbf2e59ee6f5ab64ca295d1` for `SPEC.md`. Exact final SHAs
+are supplied in the worker handback, with remote-head and ancestry checks.
+
+### Frozen combined-tree execution
+
+All gates below use fresh `git archive f1cb7fab72dbd86b259522845f3e8eea8baae5aa`
+fixtures, the same read-only Python 3.12.10 environment, clean `env -i`, private
+0700 HOME/HERMES_HOME/TMPDIR/cache, synthetic credentials and existing inspected
+guards. No guard was widened. Full-suite and strict boundaries remain separate;
+the full command is explicit `tests` with no selector, not a substituted subset.
+
+| Combined-tree gate | Actual result |
+|---|---|
+| Full default suite | **exit 0; 1700 passed, 7 built-in skips, zero deselected; 228.56s** |
+| OpenAPI real-app generated contract `--check` | **exit 0** |
+| AST syntax | **exit 0; 75 Python files**, no standalone configured linter |
+| Strict six-file combined retry with node-level output | **exit 0; 745 passed, zero deselected; 115.80s** |
+| Strict receipt/recovery/review split | **exit 0; 317 passed; 53.14s** |
+| Strict pairing/regression/validation split | **exit 0; 428 passed; 53.40s** |
+| Unchanged reviewer startup/CLI/quality/spec probes | **exit 0; 45 passed; 21.09s** |
+| Actual current-main database seed | **exit 0; 1 passed; 1.38s** |
+| Combined candidate reopens that current-main database | **exit 0; 1 passed; 1.32s**; enrollment, legacy and one-shot state preserved |
+| Git archive identity and marked contract equality | **exit 0**; 233 blobs per integrated archive, 225 current-main base blobs; symlink target bytes checked |
+
+Full count increased by **369** compared with the repaired pre-integration run,
+exactly EARS-86's newly imported parametrized validation cases. Seven skips remain
+six opt-in Docker provider cases and one private-network namespace hook; no
+exclusions were added. Focused/reviewer counts overlap the full suite and are not
+additive. The unchanged real TLS gzip probe measured **97,894 peak traced bytes**
+for the same 8176-byte body expanding to 8 MiB; unexpected encoding still refuses
+before decoding. Shared marked contract SHA256 remains
+`1395b2ac26636d6fa5ac01fdc8c0fca1b2766e1703560e894c2d8a4044810156`.
+
+### Abnormal strict invocation and bounded diagnosis
+
+The first integrated six-file strict run exited **139**, without a pytest
+summary, after 267 progress dots. It is not a pass and its cause remains
+**unclassified**: there was no traceback establishing a product or harness cause.
+No source or guard changes were made to hide it. A diagnostic split attempt then
+exited **4** twice with **zero collected tests** because a zsh scalar containing
+space-separated file names was passed as one argument. Corrected to an explicit
+shell array; receipt and pairing splits then passed with the counts above. These
+invocation errors do not count as executed tests. A fresh combined six-file
+strict retry with `-vv` then completed **exit 0; 745 passed in 115.80s**, zero
+deselected, with the same three deliberate post-teardown guard denials. The
+failed exit 139 remains retained and unclassified despite this passing retry.
+
+### Private combined evidence and repeat commands
+
+Raw logs/SQLite/TLS keys/outboxes stay private, never committed. Active-profile
+scratch prefix: `/home/delorenj/.hermes/profiles/earshot-pm/cache/scratch/`.
+
+- Full/OpenAPI/syntax: `ears91-integrated-full-f1cb7fa-Bn0DDPXn`.
+- First abnormal strict invocation: `ears91-integrated-strict-f1cb7fa-174qiyLo`.
+- Invalid scalar diagnostic invocation: `ears91-integrated-split-f1cb7fa-PizKeaNU`.
+- Corrected passing splits: `ears91-integrated-split2-f1cb7fa-EaIG0hvD`.
+- Passing six-file combined retry: `ears91-integrated-retry-f1cb7fa-SooHvEAj`.
+- Unchanged reviewer probes: `ears91-integrated-probes-f1cb7fa-gJ90X6tt`.
+- Exact current-main-to-candidate upgrade: `ears91-integrated-upgrade-f1cb7fa-k4wPTnSa`.
+- Read-only Git blob/merge-tree/contract comparison: `ears91-integrated-identity.py`
+  and its sanitized-result JSON (not needed as a shipped runtime).
+
+Use the full/OpenAPI/syntax recipe above with `CANDIDATE` set to the handed-back
+final SHA. For the integrated strict gate, use a **300s** outer timeout, `-vv`
+and all six explicit paths:
+
+```sh
+# Same env -i, fresh RUN and basetemp as the strict recipe; use heavy.
+"$PY" -I -B "$RUN/tree/scripts/test_agent_kit_guarded.py" --repo "$RUN/tree" \
+  --basetemp "$RUN/tmp/strict-pytest" -vv \
+  tests/test_device_beacons.py tests/test_device_beacon_recovery.py \
+  tests/test_device_beacon_review.py tests/test_pairing.py \
+  tests/test_pairing_regressions.py tests/test_pairing_validation.py
+```
+
+Full gate uses `heavy`, timeout 420s; OpenAPI/syntax use 90s. Strict diagnostic
+splits use 240s per group, reviewer probes 180s, upgrade seed/reopen 90s each.
+The existing diagnostic traceback schedules remain unchanged. Receipt splits
+recorded three deliberate offline-after-teardown guard denials; pairing splits,
+reviewer probes and both upgrade phases recorded zero denials after passing all
+five guard self-checks. Parent still owns exact-candidate independent reapproval,
+landing and ticket writes. Linux AC5 and parent-named Android adoption remain
+open; shared mains and all other workers' files remain untouched.
