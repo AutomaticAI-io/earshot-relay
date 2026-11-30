@@ -1,0 +1,231 @@
+GUARD self-check: PASS (external IP, unrelated loopback, DNS, subprocess, shell refused)
+GUARD active: clean HOME; fake S3; metadata disabled; fixture-created loopback listeners only; subprocess denied
+HUGE-INT send.device: status=500 body={"error":{"code":"internal_error","message":"the relay hit an unexpected error"}}
+FHUGE-INT send.enrollment: status=500 body={"error":{"code":"internal_error","message":"the relay hit an unexpected error"}}
+FHUGE-INT result.device: status=500 body={"error":{"code":"internal_error","message":"the relay hit an unexpected error"}}
+FHUGE-INT result.enrollment: status=500 body={"error":{"code":"internal_error","message":"the relay hit an unexpected error"}}
+FHUGE-INT report.device: status=500 body={"error":{"code":"internal_error","message":"the relay hit an unexpected error"}}
+FHUGE-INT report.enrollment: status=500 body={"error":{"code":"internal_error","message":"the relay hit an unexpected error"}}
+FHUGE-INT challenge.session: status=403 body={"error":{"code":"pairing_refused","message":"pairing request refused"}}
+.HUGE-INT claim.session: status=403 body={"error":{"code":"pairing_refused","message":"pairing request refused"}}
+.HUGE-INT redeem.session: status=403 body={"error":{"code":"pairing_refused","message":"pairing request refused"}}
+.LEAK: send=200:{"version":"speaker-test.v1","request_id":"cccccccccccccccccccccccccccccccc","message_id":"msg_5318bfe72281da5ecb63d7a4613c7d72","state":"attempted","status":"unknown"}; poisoned=403
+.UNINIT challenge: status=403; write_sql=[]; begin_immediate=False
+.UNINIT claim: status=403; write_sql=[]; begin_immediate=False
+.UNINIT redeem: status=403; write_sql=[]; begin_immediate=False
+.UNINIT send: status=403; write_sql=[]; begin_immediate=True
+.UNINIT result: status=403; write_sql=[]; begin_immediate=True
+.UNINIT report: status=403; write_sql=[]; begin_immediate=True
+.UNKNOWN challenge: status=403; write_sql=[]; begin_immediate=False
+.UNKNOWN claim: status=403; write_sql=[]; begin_immediate=False
+.UNKNOWN redeem: status=403; write_sql=[]; begin_immediate=False
+.UNKNOWN send: status=403; write_sql=[]; begin_immediate=True
+.UNKNOWN result: status=403; write_sql=[]; begin_immediate=True
+.UNKNOWN report: status=403; write_sql=[]; begin_immediate=True
+.TOCTOU challenge/revoke: status=403; state=revoked; devices=0
+.TOCTOU claim/revoke: status=403; state=revoked; devices=0
+.TOCTOU redeem/revoke: status=403; state=revoked; devices=0
+.TOCTOU challenge/expire: status=403; state=waiting; devices=0
+.TOCTOU claim/expire: status=403; state=waiting; devices=0
+.TOCTOU redeem/expire: status=403; state=approved; devices=0
+.RACE redeem x8: [200, 403, 403, 403, 403, 403, 403, 403]
+.BEARER/WS: owner-bearer=403; wrong-ws=403
+.KIT inspect/config-depth-40: 1
+.KIT inspect/config-list: 1
+.KIT inspect/channels-nested: 1
+.KIT inspect/endpoint-object: 1
+.KIT inspect/examples-toplevel-list: 1
+.KIT inspect/examples-depth-33: 1
+.KIT inspect/invalid-utf8: 1
+.KIT inspect/bigint-5000-digits: 1
+.KIT inspect/duplicate-key-depth: 1
+.KIT install/config-depth-40: 1
+.KIT install/config-list: 1
+.KIT install/channels-nested: 1
+.KIT install/endpoint-object: 1
+.KIT install/examples-toplevel-list: 1
+.KIT install/examples-depth-33: 1
+.KIT install/invalid-utf8: 1
+.KIT install/bigint-5000-digits: 1
+.KIT install/duplicate-key-depth: 1
+..
+=================================== FAILURES ===================================
+___ test_out_of_range_integer_fields_get_documented_generic_403[send-device] ___
+
+rig = namespace(settings=Settings(s3_endpoint='http://127.0.0.1:45335', bucket='earshot-test', region='us-east-1', channels=...s/profiles/earshot-pm/cache/scratch/ears86-pairing-m9wr9h8f/tmp/specsec-base/test_out_of_range_integer_fiel0/private'))
+action = 'send', field = 'device'
+
+    @pytest.mark.parametrize("action,field", [("send", "device"), ("send", "enrollment"),
+                                              ("result", "device"), ("result", "enrollment"),
+                                              ("report", "device"), ("report", "enrollment"),
+                                              ("challenge", "session"), ("claim", "session"),
+                                              ("redeem", "session")])
+    def test_out_of_range_integer_fields_get_documented_generic_403(rig, action, field):
+        """docs/device-pairing.md: 'Refusals are generic 403 pairing_refused'."""
+        body = payload_for(action)
+        body[field] = 10 ** 30  # valid JSON integer; too large for an SQLite INTEGER binding
+        with TestClient(create_app(rig.relay, mcp=False), base_url=rig.settings.public_url,
+                        raise_server_exceptions=False) as http:
+            response = http.post(ENDPOINTS[action], json=body)
+            # The control DB must not be left locked by the failed request.
+            ref, *_ = claim(rig.pairing)
+            assert ref
+        print(f"HUGE-INT {action}.{field}: status={response.status_code} body={response.text}")
+>       assert response.status_code == 403 and response.json() == REFUSAL_BODY
+E       assert (500 == 403)
+E        +  where 500 = <Response [500 Internal Server Error]>.status_code
+
+../test_specsec_probes.py:80: AssertionError
+------------------------------ Captured log setup ------------------------------
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [30/Nov/2026 14:37:25] "PUT /earshot-test HTTP/1.1" 200 -
+------------------------------ Captured log call -------------------------------
+ERROR    earshot_relay:api.py:538 {"event": "crash", "error": "OverflowError"}
+_ test_out_of_range_integer_fields_get_documented_generic_403[send-enrollment] _
+
+rig = namespace(settings=Settings(s3_endpoint='http://127.0.0.1:45335', bucket='earshot-test', region='us-east-1', channels=...s/profiles/earshot-pm/cache/scratch/ears86-pairing-m9wr9h8f/tmp/specsec-base/test_out_of_range_integer_fiel1/private'))
+action = 'send', field = 'enrollment'
+
+    @pytest.mark.parametrize("action,field", [("send", "device"), ("send", "enrollment"),
+                                              ("result", "device"), ("result", "enrollment"),
+                                              ("report", "device"), ("report", "enrollment"),
+                                              ("challenge", "session"), ("claim", "session"),
+                                              ("redeem", "session")])
+    def test_out_of_range_integer_fields_get_documented_generic_403(rig, action, field):
+        """docs/device-pairing.md: 'Refusals are generic 403 pairing_refused'."""
+        body = payload_for(action)
+        body[field] = 10 ** 30  # valid JSON integer; too large for an SQLite INTEGER binding
+        with TestClient(create_app(rig.relay, mcp=False), base_url=rig.settings.public_url,
+                        raise_server_exceptions=False) as http:
+            response = http.post(ENDPOINTS[action], json=body)
+            # The control DB must not be left locked by the failed request.
+            ref, *_ = claim(rig.pairing)
+            assert ref
+        print(f"HUGE-INT {action}.{field}: status={response.status_code} body={response.text}")
+>       assert response.status_code == 403 and response.json() == REFUSAL_BODY
+E       assert (500 == 403)
+E        +  where 500 = <Response [500 Internal Server Error]>.status_code
+
+../test_specsec_probes.py:80: AssertionError
+------------------------------ Captured log call -------------------------------
+ERROR    earshot_relay:api.py:538 {"event": "crash", "error": "OverflowError"}
+__ test_out_of_range_integer_fields_get_documented_generic_403[result-device] __
+
+rig = namespace(settings=Settings(s3_endpoint='http://127.0.0.1:45335', bucket='earshot-test', region='us-east-1', channels=...s/profiles/earshot-pm/cache/scratch/ears86-pairing-m9wr9h8f/tmp/specsec-base/test_out_of_range_integer_fiel2/private'))
+action = 'result', field = 'device'
+
+    @pytest.mark.parametrize("action,field", [("send", "device"), ("send", "enrollment"),
+                                              ("result", "device"), ("result", "enrollment"),
+                                              ("report", "device"), ("report", "enrollment"),
+                                              ("challenge", "session"), ("claim", "session"),
+                                              ("redeem", "session")])
+    def test_out_of_range_integer_fields_get_documented_generic_403(rig, action, field):
+        """docs/device-pairing.md: 'Refusals are generic 403 pairing_refused'."""
+        body = payload_for(action)
+        body[field] = 10 ** 30  # valid JSON integer; too large for an SQLite INTEGER binding
+        with TestClient(create_app(rig.relay, mcp=False), base_url=rig.settings.public_url,
+                        raise_server_exceptions=False) as http:
+            response = http.post(ENDPOINTS[action], json=body)
+            # The control DB must not be left locked by the failed request.
+            ref, *_ = claim(rig.pairing)
+            assert ref
+        print(f"HUGE-INT {action}.{field}: status={response.status_code} body={response.text}")
+>       assert response.status_code == 403 and response.json() == REFUSAL_BODY
+E       assert (500 == 403)
+E        +  where 500 = <Response [500 Internal Server Error]>.status_code
+
+../test_specsec_probes.py:80: AssertionError
+------------------------------ Captured log call -------------------------------
+ERROR    earshot_relay:api.py:538 {"event": "crash", "error": "OverflowError"}
+_ test_out_of_range_integer_fields_get_documented_generic_403[result-enrollment] _
+
+rig = namespace(settings=Settings(s3_endpoint='http://127.0.0.1:45335', bucket='earshot-test', region='us-east-1', channels=...s/profiles/earshot-pm/cache/scratch/ears86-pairing-m9wr9h8f/tmp/specsec-base/test_out_of_range_integer_fiel3/private'))
+action = 'result', field = 'enrollment'
+
+    @pytest.mark.parametrize("action,field", [("send", "device"), ("send", "enrollment"),
+                                              ("result", "device"), ("result", "enrollment"),
+                                              ("report", "device"), ("report", "enrollment"),
+                                              ("challenge", "session"), ("claim", "session"),
+                                              ("redeem", "session")])
+    def test_out_of_range_integer_fields_get_documented_generic_403(rig, action, field):
+        """docs/device-pairing.md: 'Refusals are generic 403 pairing_refused'."""
+        body = payload_for(action)
+        body[field] = 10 ** 30  # valid JSON integer; too large for an SQLite INTEGER binding
+        with TestClient(create_app(rig.relay, mcp=False), base_url=rig.settings.public_url,
+                        raise_server_exceptions=False) as http:
+            response = http.post(ENDPOINTS[action], json=body)
+            # The control DB must not be left locked by the failed request.
+            ref, *_ = claim(rig.pairing)
+            assert ref
+        print(f"HUGE-INT {action}.{field}: status={response.status_code} body={response.text}")
+>       assert response.status_code == 403 and response.json() == REFUSAL_BODY
+E       assert (500 == 403)
+E        +  where 500 = <Response [500 Internal Server Error]>.status_code
+
+../test_specsec_probes.py:80: AssertionError
+------------------------------ Captured log call -------------------------------
+ERROR    earshot_relay:api.py:538 {"event": "crash", "error": "OverflowError"}
+__ test_out_of_range_integer_fields_get_documented_generic_403[report-device] __
+
+rig = namespace(settings=Settings(s3_endpoint='http://127.0.0.1:45335', bucket='earshot-test', region='us-east-1', channels=...s/profiles/earshot-pm/cache/scratch/ears86-pairing-m9wr9h8f/tmp/specsec-base/test_out_of_range_integer_fiel4/private'))
+action = 'report', field = 'device'
+
+    @pytest.mark.parametrize("action,field", [("send", "device"), ("send", "enrollment"),
+                                              ("result", "device"), ("result", "enrollment"),
+                                              ("report", "device"), ("report", "enrollment"),
+                                              ("challenge", "session"), ("claim", "session"),
+                                              ("redeem", "session")])
+    def test_out_of_range_integer_fields_get_documented_generic_403(rig, action, field):
+        """docs/device-pairing.md: 'Refusals are generic 403 pairing_refused'."""
+        body = payload_for(action)
+        body[field] = 10 ** 30  # valid JSON integer; too large for an SQLite INTEGER binding
+        with TestClient(create_app(rig.relay, mcp=False), base_url=rig.settings.public_url,
+                        raise_server_exceptions=False) as http:
+            response = http.post(ENDPOINTS[action], json=body)
+            # The control DB must not be left locked by the failed request.
+            ref, *_ = claim(rig.pairing)
+            assert ref
+        print(f"HUGE-INT {action}.{field}: status={response.status_code} body={response.text}")
+>       assert response.status_code == 403 and response.json() == REFUSAL_BODY
+E       assert (500 == 403)
+E        +  where 500 = <Response [500 Internal Server Error]>.status_code
+
+../test_specsec_probes.py:80: AssertionError
+------------------------------ Captured log call -------------------------------
+ERROR    earshot_relay:api.py:538 {"event": "crash", "error": "OverflowError"}
+_ test_out_of_range_integer_fields_get_documented_generic_403[report-enrollment] _
+
+rig = namespace(settings=Settings(s3_endpoint='http://127.0.0.1:45335', bucket='earshot-test', region='us-east-1', channels=...s/profiles/earshot-pm/cache/scratch/ears86-pairing-m9wr9h8f/tmp/specsec-base/test_out_of_range_integer_fiel5/private'))
+action = 'report', field = 'enrollment'
+
+    @pytest.mark.parametrize("action,field", [("send", "device"), ("send", "enrollment"),
+                                              ("result", "device"), ("result", "enrollment"),
+                                              ("report", "device"), ("report", "enrollment"),
+                                              ("challenge", "session"), ("claim", "session"),
+                                              ("redeem", "session")])
+    def test_out_of_range_integer_fields_get_documented_generic_403(rig, action, field):
+        """docs/device-pairing.md: 'Refusals are generic 403 pairing_refused'."""
+        body = payload_for(action)
+        body[field] = 10 ** 30  # valid JSON integer; too large for an SQLite INTEGER binding
+        with TestClient(create_app(rig.relay, mcp=False), base_url=rig.settings.public_url,
+                        raise_server_exceptions=False) as http:
+            response = http.post(ENDPOINTS[action], json=body)
+            # The control DB must not be left locked by the failed request.
+            ref, *_ = claim(rig.pairing)
+            assert ref
+        print(f"HUGE-INT {action}.{field}: status={response.status_code} body={response.text}")
+>       assert response.status_code == 403 and response.json() == REFUSAL_BODY
+E       assert (500 == 403)
+E        +  where 500 = <Response [500 Internal Server Error]>.status_code
+
+../test_specsec_probes.py:80: AssertionError
+------------------------------ Captured log call -------------------------------
+ERROR    earshot_relay:api.py:538 {"event": "crash", "error": "OverflowError"}
+=========================== short test summary info ============================
+FAILED ../test_specsec_probes.py::test_out_of_range_integer_fields_get_documented_generic_403[send-device]
+FAILED ../test_specsec_probes.py::test_out_of_range_integer_fields_get_documented_generic_403[send-enrollment]
+FAILED ../test_specsec_probes.py::test_out_of_range_integer_fields_get_documented_generic_403[result-device]
+FAILED ../test_specsec_probes.py::test_out_of_range_integer_fields_get_documented_generic_403[result-enrollment]
+FAILED ../test_specsec_probes.py::test_out_of_range_integer_fields_get_documented_generic_403[report-device]
+FAILED ../test_specsec_probes.py::test_out_of_range_integer_fields_get_documented_generic_403[report-enrollment]
+6 failed, 43 passed in 6.55s
+GUARD denied attempts after self-check: 0; pytest exit: 1

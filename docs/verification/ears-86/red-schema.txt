@@ -1,0 +1,142 @@
+GUARD self-check: PASS (external IP, unrelated loopback, DNS, subprocess, shell refused)
+GUARD active: clean HOME; fake S3; metadata disabled; fixture-created loopback listeners only; subprocess denied
+FFF
+=================================== FAILURES ===================================
+___ test_wrong_field_types_refused_before_sql[huge-positive-send-enrollment] ___
+
+rig = namespace(settings=Settings(s3_endpoint='http://127.0.0.1:37765', bucket='earshot-test', region='us-east-1', channels=...nj/.hermes/profiles/earshot-pm/cache/scratch/ears86-pairing-m9wr9h8f/tmp/red/test_wrong_field_types_refused0/private'))
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7a076435c500>
+caplog = <_pytest.logging.LogCaptureFixture object at 0x7a076435c860>
+action = 'send', field = 'enrollment', value = 1000000000000000000000000000000
+
+    @pytest.mark.parametrize("action,field", FIELDS)
+    @pytest.mark.parametrize("value", [10 ** 30, -(10 ** 30), 0, True, 0.5, None, [], {}],
+                             ids=["huge-positive", "huge-negative", "integer", "boolean", "float", "null", "array", "object"])
+    def test_wrong_field_types_refused_before_sql(rig, monkeypatch, caplog, action, field, value):
+        body = payload(action)
+        body[field] = value
+>       refuse_before_sql(rig, monkeypatch, caplog, action, body)
+
+tests/test_pairing_validation.py:70: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+rig = namespace(settings=Settings(s3_endpoint='http://127.0.0.1:37765', bucket='earshot-test', region='us-east-1', channels=...nj/.hermes/profiles/earshot-pm/cache/scratch/ears86-pairing-m9wr9h8f/tmp/red/test_wrong_field_types_refused0/private'))
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7a076435c500>
+caplog = <_pytest.logging.LogCaptureFixture object at 0x7a076435c860>
+action = 'send'
+body = {'version': 'speaker-test.v1', 'device': 'speaker', 'enrollment': 1000000000000000000000000000000, 'request_id': 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', ...}
+
+    def refuse_before_sql(rig, monkeypatch, caplog, action, body):
+        connections = []
+    
+        def forbidden():
+            connections.append(True)
+            raise AssertionError("schema refusal must precede SQLite access")
+    
+        monkeypatch.setattr(rig.relay.control, "connect", forbidden)
+        caplog.set_level(logging.ERROR)
+        with TestClient(create_app(rig.relay, mcp=False), base_url=rig.settings.public_url,
+                        raise_server_exceptions=False) as http:
+            response = http.post(endpoint(action), json=body)
+>       assert response.status_code == 403 and response.json() == REFUSAL
+E       assert (500 == 403)
+E        +  where 500 = <Response [500 Internal Server Error]>.status_code
+
+tests/test_pairing_validation.py:59: AssertionError
+------------------------------ Captured log setup ------------------------------
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [30/Nov/2026 14:28:09] "PUT /earshot-test HTTP/1.1" 200 -
+------------------------------ Captured log call -------------------------------
+ERROR    earshot_relay:api.py:538 {"event": "crash", "error": "AssertionError"}
+__ test_wrong_field_types_refused_before_sql[huge-positive-result-enrollment] __
+
+rig = namespace(settings=Settings(s3_endpoint='http://127.0.0.1:37765', bucket='earshot-test', region='us-east-1', channels=...nj/.hermes/profiles/earshot-pm/cache/scratch/ears86-pairing-m9wr9h8f/tmp/red/test_wrong_field_types_refused1/private'))
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7a075f079af0>
+caplog = <_pytest.logging.LogCaptureFixture object at 0x7a075f079070>
+action = 'result', field = 'enrollment', value = 1000000000000000000000000000000
+
+    @pytest.mark.parametrize("action,field", FIELDS)
+    @pytest.mark.parametrize("value", [10 ** 30, -(10 ** 30), 0, True, 0.5, None, [], {}],
+                             ids=["huge-positive", "huge-negative", "integer", "boolean", "float", "null", "array", "object"])
+    def test_wrong_field_types_refused_before_sql(rig, monkeypatch, caplog, action, field, value):
+        body = payload(action)
+        body[field] = value
+>       refuse_before_sql(rig, monkeypatch, caplog, action, body)
+
+tests/test_pairing_validation.py:70: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+rig = namespace(settings=Settings(s3_endpoint='http://127.0.0.1:37765', bucket='earshot-test', region='us-east-1', channels=...nj/.hermes/profiles/earshot-pm/cache/scratch/ears86-pairing-m9wr9h8f/tmp/red/test_wrong_field_types_refused1/private'))
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7a075f079af0>
+caplog = <_pytest.logging.LogCaptureFixture object at 0x7a075f079070>
+action = 'result'
+body = {'version': 'speaker-test.v1', 'device': 'speaker', 'enrollment': 1000000000000000000000000000000, 'request_id': 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', ...}
+
+    def refuse_before_sql(rig, monkeypatch, caplog, action, body):
+        connections = []
+    
+        def forbidden():
+            connections.append(True)
+            raise AssertionError("schema refusal must precede SQLite access")
+    
+        monkeypatch.setattr(rig.relay.control, "connect", forbidden)
+        caplog.set_level(logging.ERROR)
+        with TestClient(create_app(rig.relay, mcp=False), base_url=rig.settings.public_url,
+                        raise_server_exceptions=False) as http:
+            response = http.post(endpoint(action), json=body)
+>       assert response.status_code == 403 and response.json() == REFUSAL
+E       assert (500 == 403)
+E        +  where 500 = <Response [500 Internal Server Error]>.status_code
+
+tests/test_pairing_validation.py:59: AssertionError
+------------------------------ Captured log call -------------------------------
+ERROR    earshot_relay:api.py:538 {"event": "crash", "error": "AssertionError"}
+__ test_wrong_field_types_refused_before_sql[huge-positive-report-enrollment] __
+
+rig = namespace(settings=Settings(s3_endpoint='http://127.0.0.1:37765', bucket='earshot-test', region='us-east-1', channels=...nj/.hermes/profiles/earshot-pm/cache/scratch/ears86-pairing-m9wr9h8f/tmp/red/test_wrong_field_types_refused2/private'))
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7a075e7099a0>
+caplog = <_pytest.logging.LogCaptureFixture object at 0x7a075e708860>
+action = 'report', field = 'enrollment', value = 1000000000000000000000000000000
+
+    @pytest.mark.parametrize("action,field", FIELDS)
+    @pytest.mark.parametrize("value", [10 ** 30, -(10 ** 30), 0, True, 0.5, None, [], {}],
+                             ids=["huge-positive", "huge-negative", "integer", "boolean", "float", "null", "array", "object"])
+    def test_wrong_field_types_refused_before_sql(rig, monkeypatch, caplog, action, field, value):
+        body = payload(action)
+        body[field] = value
+>       refuse_before_sql(rig, monkeypatch, caplog, action, body)
+
+tests/test_pairing_validation.py:70: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+rig = namespace(settings=Settings(s3_endpoint='http://127.0.0.1:37765', bucket='earshot-test', region='us-east-1', channels=...nj/.hermes/profiles/earshot-pm/cache/scratch/ears86-pairing-m9wr9h8f/tmp/red/test_wrong_field_types_refused2/private'))
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7a075e7099a0>
+caplog = <_pytest.logging.LogCaptureFixture object at 0x7a075e708860>
+action = 'report'
+body = {'version': 'speaker-test.v1', 'device': 'speaker', 'enrollment': 1000000000000000000000000000000, 'request_id': 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', ...}
+
+    def refuse_before_sql(rig, monkeypatch, caplog, action, body):
+        connections = []
+    
+        def forbidden():
+            connections.append(True)
+            raise AssertionError("schema refusal must precede SQLite access")
+    
+        monkeypatch.setattr(rig.relay.control, "connect", forbidden)
+        caplog.set_level(logging.ERROR)
+        with TestClient(create_app(rig.relay, mcp=False), base_url=rig.settings.public_url,
+                        raise_server_exceptions=False) as http:
+            response = http.post(endpoint(action), json=body)
+>       assert response.status_code == 403 and response.json() == REFUSAL
+E       assert (500 == 403)
+E        +  where 500 = <Response [500 Internal Server Error]>.status_code
+
+tests/test_pairing_validation.py:59: AssertionError
+------------------------------ Captured log call -------------------------------
+ERROR    earshot_relay:api.py:538 {"event": "crash", "error": "AssertionError"}
+=========================== short test summary info ============================
+FAILED tests/test_pairing_validation.py::test_wrong_field_types_refused_before_sql[huge-positive-send-enrollment]
+FAILED tests/test_pairing_validation.py::test_wrong_field_types_refused_before_sql[huge-positive-result-enrollment]
+FAILED tests/test_pairing_validation.py::test_wrong_field_types_refused_before_sql[huge-positive-report-enrollment]
+!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 3 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!
+3 failed, 366 deselected in 1.16s
+GUARD denied attempts after self-check: 0; pytest exit: 1
