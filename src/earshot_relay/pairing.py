@@ -151,13 +151,30 @@ class Pairing:
     CREATE TABLE IF NOT EXISTS pairing_test_reports (enrollment TEXT PRIMARY KEY, status TEXT NOT NULL);
     """
 
-    def __init__(self, control, *, clock=time.time):
+    def __init__(self, control, *, clock=time.time, initialize=True):
         self.control = control
         self.clock = clock
         self.endpoint = origin(control.settings.public_url)
+        # Only local owner operations initialize schema. Public request dispatch
+        # must fail closed if pairing was never initialized, never perform DDL.
+        if initialize:
+            try:
+                with closing(control.connect()) as db:
+                    db.executescript(self.SCHEMA)
+            except sqlite3.Error:
+                raise ControlError("pairing unavailable") from None
+
+    def require_session(self, ref):
+        """Read-only existence check before public requests seek a write lock.
+
+        The transaction repeats all live checks; this is not authorization and
+        must not turn a stale lookup into permission to claim or redeem.
+        """
+        if not isinstance(ref, str) or not REF.fullmatch(ref):
+            raise ControlError("pairing unavailable")
         try:
-            with closing(control.connect()) as db:
-                db.executescript(self.SCHEMA)
+            with closing(self.control.connect()) as db:
+                self._session(db, ref)
         except sqlite3.Error:
             raise ControlError("pairing unavailable") from None
 
@@ -329,7 +346,8 @@ class Pairing:
                 if existing["request_id"] != request_id:
                     raise ControlError("test capability already used")
                 return self._test_result(db, existing)
-            channel = next(c["name"] for c in transcript["channels"] if c["name"] != "alarm")
+            channel = min((c for c in transcript["channels"] if c["name"] != "alarm"),
+                          key=lambda c: (c["name"], c["id"]))["name"]
             message_id = "msg_" + hashlib.sha256(canonical(["speaker-test.v1", enrollment, request_id])).hexdigest()[:32]
             db.execute("INSERT INTO pairing_tests VALUES(?,?,?,?,'attempted')",
                        (enrollment, request_id, message_id, channel))

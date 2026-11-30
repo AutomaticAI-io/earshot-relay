@@ -183,7 +183,32 @@ execute only with explicit user authorization. No new speech API is involved.
                 "configuration": spec,
                 "sha256": {name: _digest(data) for name, data in payloads.items()}}
     payloads["agent-kit.json"] = (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode()
+    # Validate generated JSON before publishing any files, using the same parser
+    # boundary as inspect/install rather than allowing a writer-only bypass.
+    for name in FILES:
+        if name.endswith(".json"):
+            _package_json(payloads[name])
     return payloads
+
+
+def _package_json(data):
+    """Normalize parser/depth failures for every accepted JSON artifact."""
+    try:
+        value = json.loads(data)
+        if not isinstance(value, dict):
+            raise ValueError
+        pending: list[tuple[object, int]] = [(value, 0)]
+        while pending:
+            item, depth = pending.pop()
+            if depth > 32:
+                raise ValueError
+            if isinstance(item, dict):
+                pending.extend((v, depth + 1) for v in item.values())
+            elif isinstance(item, list):
+                pending.extend((v, depth + 1) for v in item)
+        return value
+    except (ValueError, TypeError, RecursionError):
+        raise ConfigError("invalid agent kit JSON") from None
 
 
 def _directory(value) -> Path:
@@ -204,7 +229,8 @@ def _read_package(value) -> dict[str, bytes]:
             if f.is_symlink() or not f.is_file() or f.stat().st_size > 65536:
                 raise ValueError
             data[name] = f.read_bytes()
-        manifest = json.loads(data["agent-kit.json"])
+        documents = {name: _package_json(data[name]) for name in FILES if name.endswith(".json")}
+        manifest = documents["agent-kit.json"]
         if (set(manifest) != {"format", "version", "protocol", "generator", "configuration", "sha256"}
                 or manifest["format"] != "earshot.agent-kit" or manifest["version"] != KIT_VERSION
                 or manifest["protocol"] != PROTOCOL

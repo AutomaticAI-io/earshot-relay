@@ -172,7 +172,8 @@ beacon token or newly issued bearer token is delivered to the app. Each enrollme
 has **one provider PUT attempt total**, not one per retry, day or session read.
 The request cannot select text, channel, speech mode, voice, tag, alarm or message
 ID. It writes UTF-8 `Earshot speaker test.` as one ordinary `.say` on the first
-lexicographically sorted approved non-alarm channel, through the existing writer
+lexicographically sorted approved non-alarm channel **name** (channel ID breaks
+any tie), through the existing writer
 adapter and shared rate limiter. Admission/refund and global/alarm window reads
 are synchronized across normal ASGI sends and pairing worker threads; the lock
 covers in-memory accounting only, never provider I/O. Other devices following

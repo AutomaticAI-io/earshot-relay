@@ -42,6 +42,23 @@ def wire_contract(action):
 
 
 def install(app, relay):
+    def dispatch(action, data):
+        # Construction, lookup, schema/file checks and transactions all belong on
+        # a worker: even an unknown ref can encounter a locked control database.
+        pairing = Pairing(relay.control, initialize=False)
+        if action in ("challenge", "claim", "redeem"):
+            pairing.require_session(data["session"])
+        if action == "challenge":
+            return pairing.discover(data["session"])
+        if action == "claim":
+            return pairing.claim(data["session"], data["signing_key"], data["encryption_key"], data["signature"])
+        if action == "redeem":
+            return pairing.redeem(data["session"], data["fingerprint"], data["signature"])
+        if action == "report":
+            return pairing.report(data["device"], data["enrollment"], data["request_id"], data["status"], data["signature"])
+        fn = pairing.test if action == "send" else pairing.result
+        return fn(relay, data["device"], data["enrollment"], data["request_id"], data["signature"])
+
     async def handle(request: Request, action: str):
         try:
             if relay.control is None or not relay.settings.public_url:
@@ -67,21 +84,7 @@ def install(app, relay):
             expected = "speaker-test.v1" if action in ("send", "result", "report") else VERSION
             if not isinstance(data, dict) or set(data) != fields or data["version"] != expected:
                 raise ControlError("invalid pairing request")
-            pairing = Pairing(relay.control)
-            if action == "challenge":
-                result = await run_in_threadpool(pairing.discover, data["session"])
-            elif action == "claim":
-                result = await run_in_threadpool(pairing.claim, data["session"], data["signing_key"],
-                                                data["encryption_key"], data["signature"])
-            elif action == "redeem":
-                result = await run_in_threadpool(pairing.redeem, data["session"], data["fingerprint"], data["signature"])
-            elif action == "report":
-                result = await run_in_threadpool(pairing.report, data["device"], data["enrollment"],
-                                                data["request_id"], data["status"], data["signature"])
-            else:
-                fn = pairing.test if action == "send" else pairing.result
-                result = await run_in_threadpool(fn, relay, data["device"], data["enrollment"],
-                                                data["request_id"], data["signature"])
+            result = await run_in_threadpool(dispatch, action, data)
             return JSONResponse(result, headers={"Cache-Control": "no-store", "Pragma": "no-cache"})
         except (ControlError, OSError, ValueError, TypeError):
             raise ApiError(403, "pairing_refused", "pairing request refused") from None
