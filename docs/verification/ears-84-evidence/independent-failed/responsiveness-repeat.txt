@@ -1,0 +1,54 @@
+GUARD self-check: PASS (external IP, unrelated loopback, DNS, subprocess, shell refused)
+GUARD active: clean HOME; fake S3; metadata disabled; fixture-created loopback listeners only; subprocess denied
+SCHEMA LOCK: challenge=403; health=200; responsive_within_200ms=False; health_elapsed=1.204s; SQLite_busy_timeout=1.2s (production5s)
+FSCHEMA LOCK: challenge=403; health=200; responsive_within_200ms=True; health_elapsed=0.002s; SQLite_busy_timeout=1.2s (production5s)
+.
+=================================== FAILURES ===================================
+______ test_pairing_sqlite_schema_lock_does_not_block_healthz[EXCLUSIVE] _______
+
+rig = namespace(settings=Settings(s3_endpoint='http://127.0.0.1:40829', bucket='earshot-test', region='us-east-1', channels=.../cache/scratch/ears84-independent-review-qAtvEmcG/temp/responsiveness-repeat/test_pairing_sqlite_schema_loc0/private'))
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7e4064f32180>
+lock_mode = 'EXCLUSIVE'
+
+    @pytest.mark.parametrize('lock_mode', ['EXCLUSIVE', 'IMMEDIATE'])
+    def test_pairing_sqlite_schema_lock_does_not_block_healthz(rig, monkeypatch, lock_mode):
+        # A guessed/nonexistent reference still reaches blocking constructor work.
+        ref = 'A'*43
+        actual_connect = rig.relay.control.connect
+        entered = threading.Event()
+        def bounded_connect():
+            db = actual_connect()
+            db.execute('PRAGMA busy_timeout=1200')
+            entered.set()
+            return db
+        monkeypatch.setattr(rig.relay.control,'connect',bounded_connect)
+        with TestClient(create_app(rig.relay,mcp=False),base_url=rig.settings.public_url) as http:
+            with closing(rig.control.connect()) as lock:
+                lock.execute('BEGIN '+lock_mode)
+                with ThreadPoolExecutor(max_workers=2) as pool:
+                    challenge = pool.submit(http.post,'/v1/pairing/challenge',json={'version':VERSION,'session':ref})
+                    assert entered.wait(2)
+                    start = time.monotonic()
+                    health = pool.submit(http.get,'/healthz')
+                    try:
+                        response = health.result(timeout=.2)
+                        responsive = True
+                    except TimeoutError:
+                        responsive = False
+                        response = health.result(timeout=3)
+                    elapsed = time.monotonic()-start
+                    refused = challenge.result(timeout=3)
+                    lock.rollback()
+        print(f'SCHEMA LOCK: challenge={refused.status_code}; health={response.status_code}; responsive_within_200ms={responsive}; health_elapsed={elapsed:.3f}s; SQLite_busy_timeout=1.2s (production5s)')
+        assert response.status_code == 200 and refused.status_code == 403
+>       assert responsive, 'untrusted pairing request synchronously blocked the ASGI loop on SQLite schema initialization'
+E       AssertionError: untrusted pairing request synchronously blocked the ASGI loop on SQLite schema initialization
+E       assert False
+
+../test_responsiveness.py:46: AssertionError
+------------------------------ Captured log setup ------------------------------
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [29/Nov/2026 22:49:18] "PUT /earshot-test HTTP/1.1" 200 -
+=========================== short test summary info ============================
+FAILED ../test_responsiveness.py::test_pairing_sqlite_schema_lock_does_not_block_healthz[EXCLUSIVE]
+1 failed, 1 passed in 3.67s
+GUARD denied attempts after self-check: 0; pytest exit: 1

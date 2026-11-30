@@ -1,0 +1,120 @@
+{
+  "tested_code_commit": "0ddd9fdc5d2d86c968b7ae348adde34aa2f15dd8",
+  "branch": "ears-84-relay-integration",
+  "worktree": "/home/delorenj/code/earshot-relay/.worktrees/ears-84-relay-integration",
+  "run_root": "/home/delorenj/.hermes/profiles/earshot-pm/cache/scratch/ears84-relay-repairs-wJAWeday",
+  "full_suite": {
+    "passed": 895,
+    "skipped": 7,
+    "deselected": 0
+  },
+  "guarded_targets": {
+    "passed": 154,
+    "post_selfcheck_denials": 0
+  },
+  "unchanged_review_probes": {
+    "passed": 12,
+    "post_selfcheck_denials": 0
+  },
+  "pre_repair_defect_reproduction": {
+    "failed": 3,
+    "passed": 9,
+    "product_success": false
+  },
+  "checks": {
+    "review-repro-before": {
+      "exit": 1,
+      "raw_log": "/home/delorenj/.hermes/profiles/earshot-pm/cache/scratch/ears84-relay-repairs-wJAWeday/review-repro-before.log"
+    },
+    "full-suite": {
+      "exit": 0,
+      "raw_log": "/home/delorenj/.hermes/profiles/earshot-pm/cache/scratch/ears84-relay-repairs-wJAWeday/full-suite.log"
+    },
+    "guarded-targets": {
+      "exit": 0,
+      "raw_log": "/home/delorenj/.hermes/profiles/earshot-pm/cache/scratch/ears84-relay-repairs-wJAWeday/guarded-targets.log"
+    },
+    "independent-unchanged-final": {
+      "exit": 0,
+      "raw_log": "/home/delorenj/.hermes/profiles/earshot-pm/cache/scratch/ears84-relay-repairs-wJAWeday/independent-unchanged-final.log"
+    },
+    "pairing-documented": {
+      "exit": 0,
+      "raw_log": "/home/delorenj/.hermes/profiles/earshot-pm/cache/scratch/ears84-relay-repairs-wJAWeday/pairing-documented.log"
+    },
+    "agent-kit-documented": {
+      "exit": 0,
+      "raw_log": "/home/delorenj/.hermes/profiles/earshot-pm/cache/scratch/ears84-relay-repairs-wJAWeday/agent-kit-documented.log"
+    },
+    "openapi": {
+      "exit": 0,
+      "raw_log": "/home/delorenj/.hermes/profiles/earshot-pm/cache/scratch/ears84-relay-repairs-wJAWeday/openapi.log"
+    }
+  },
+  "ancestry": {
+    "EARS-64": {
+      "commit": "5e26c7ea1e271f3cfcabb33fdc6ea3a4e4fb5960",
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    "EARS-65": {
+      "commit": "48bd3abf31308cb83d92af70d37f2ce23e6eb624",
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    "EARS-66": {
+      "commit": "946cc2f8f621ab7c784d2607c05528c31ded2e58",
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    "EARS-69": {
+      "commit": "1af6b5eeee4e3f0084cf6f6eb528fbc82ef4d4df",
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    "current-main": {
+      "commit": "0efd4c04b859b03b843f0060aebea839120bb31b",
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    }
+  },
+  "preservation": {
+    "plugin_vs_main": {
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    "producer_vs_EARS65": {
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    "repair_whitespace": {
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    "nonarchival_integration_whitespace": {
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    "raw_integration_whitespace": {
+      "exit": 2,
+      "stdout": "docs/verification/ears-66-quality-review-3d880b6.md:3: trailing whitespace.\n+**Exact candidate:** `3d880b61f1bc2ab355bdb88085d37c3b823442d2`  \ndocs/verification/ears-66-quality-review-3d880b6.md:4: trailing whitespace.\n+**Original rejected candidate:** `bb1ee13a7e7b068a7389221ecc507bd6e6d13dee`  \ndocs/verification/ears-66-quality-review-3d880b6.md:5: trailing whitespace.\n+**Base:** `7aeb625cd32ede2fc22fb4b697e15d1a884849ec`  \ndocs/verification/ears-66-quality-review-bb1ee13.md:3: trailing whitespace.\n+**Exact reviewed commit:** `bb1ee13a7e7b068a7389221ecc507bd6e6d13dee`  \ndocs/verification/ears-66-quality-review-bb1ee13.md:4: trailing whitespace.\n+**Base:** `7aeb625cd32ede2fc22fb4b697e15d1a884849ec`  \ndocs/verification/ears-66-security-review-bb1ee13.md:5: trailing whitespace.\n+**Exact candidate:** `bb1ee13a7e7b068a7389221ecc507bd6e6d13dee`  \ndocs/verification/ears-66-security-review-bb1ee13.md:6: trailing whitespace.\n+**Base:** `7aeb625cd32ede2fc22fb4b697e15d1a884849ec`  \ndocs/verification/ears-66-security-review-bb1ee13.md:7: trailing whitespace.\n+**Read-only worktree:** `/home/delorenj/code/earshot-relay/.worktrees/ears-66-device-pairing`  \ndocs/verification/ears-66-security-review-bb1ee13.md:18: trailing whitespace.\n+**Candidate location:** `src/earshot_relay/pairing.py:258-262`, especially the raw endpoint equality on line 258.  \ndocs/verification/ears-66-security-review-bb1ee13.md:19: trailing whitespace.\n+**Relevant existing normalization:** `src/earshot_relay/control.py:89-90,253-255`.",
+      "stderr": ""
+    },
+    "unmerged_files": {
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    }
+  },
+  "independent_re_review_status": "pending; no approval claimed",
+  "main_landed": false
+}
