@@ -1,155 +1,193 @@
-# EARS-84 relay integration: prerequisite blocker checkpoint
+# EARS-84 relay integration checkpoint
 
 ## Outcome
 
-**Blocked before source integration.** Required EARS-65 is not contained in
-current fetched `origin/main`. No EARS-66/EARS-69 merge was attempted, no conflict
-was repaired, and no integrated source candidate or test-suite pass is claimed.
-This checkpoint preserves the blocker for independent review and PM coordination;
-it does not approve landing.
+**Previous prerequisite blocker resolved; integrated source candidate tested and
+preserved for independent review. Not landed or approved.** The earlier
+blocker-only report remains historical evidence at `15d7324`; its producer-absence
+claims do not describe this candidate.
 
 - Repository: `git@github.com:AutomaticAI-io/earshot-relay.git`.
-- Fetched base: `c5bfeb301763d62cf4484b6e08adf4814dcca4f3`.
 - Owned branch: `ears-84-relay-integration`.
 - Owned worktree: `/home/delorenj/code/earshot-relay/.worktrees/ears-84-relay-integration`.
-- This commit's parent is the exact base above; this report is its only owned path.
-- Live EARS-84 was independently read: In Progress, triaged, no hold labels.
-  Its AC1 explicitly requires EARS-64/65 before accepting EARS-66. Read-only
-  EARS-66 confirms `blocked_by` EARS-64 and EARS-65; EARS-69 depends on EARS-66.
+- Refetched integration base: `a540df2db811253f3a4ce3e7029fe467baf67918`.
+- Integrated source commit: `c196267a7da2c89bca163067cde35f2873301a06`.
+- This report's revision is documentation-only over that source commit; use the
+  exact final checkpoint SHA supplied in the worker handoff for both independent
+  spec/security and quality reviews.
+- Parent supplied the current live EARS-84 read: In Progress, triaged, no holds or
+  review labels. This worker made no Plane writes.
 
-## Exact ancestry and remote disposition
+## Merge and prerequisite evidence
 
-All ancestry checks below used `git merge-base --is-ancestor <SHA> <base>`.
-Exit 0 means contained; exit 1 means not contained, not a command failure.
+Fresh global standing policy was read before resuming. All three authorized
+merge commands exited **0**, with no conflicts or manual conflict resolution:
 
-| Work | Exact SHA | Actual exit | Disposition |
-| --- | --- | --- | --- |
-| EARS-64 | `5e26c7ea1e271f3cfcabb33fdc6ea3a4e4fb5960` | 0 | Already contained in main through `928c64a`. |
-| EARS-65 original | `c3452579c168284a7149f47a7fdc35ef3c8faeee` | 1 | Not contained. This is the only `ears-65*` branch advertised by origin. |
-| EARS-65 reviewed/resumed producer required by pairing | `48bd3abf31308cb83d92af70d37f2ce23e6eb624` | 1 | Not contained; local owner branch `ears-65-minio-provisioner-resume-20261129`. Not advertised on origin. |
-| EARS-66 | `946cc2f8f621ab7c784d2607c05528c31ded2e58` | 1 | Exact local and fetched `origin/ears-66-device-pairing` match; defer integration at prerequisite gate. |
-| EARS-69 | `1af6b5eeee4e3f0084cf6f6eb528fbc82ef4d4df` | 1 | Exact local and fetched `origin/ears-69-agent-kit` match; defer until EARS-66 can be accepted. |
+1. `git pull --no-rebase origin main` in the existing clean owned worktree:
+   merge `0d95d70`, bringing in main's exact reviewed EARS-65 landing `a540df2`.
+2. `git merge --no-ff ears-66-device-pairing -m 'EARS-84: integrate reviewed EARS-66 pairing branch'`:
+   merge `85df952`, integrating exact tip `946cc2f`.
+3. `git merge --no-ff ears-69-agent-kit -m 'EARS-84: integrate reviewed EARS-69 agent kit'`:
+   merge `c196267`, integrating exact tip `1af6b5e`.
 
-`git fetch origin` and `git ls-remote --heads origin 'ears-65*' 'ears-84*'`
-both exited 0. The latter advertised only
-`c3452579c168284a7149f47a7fdc35ef3c8faeee refs/heads/ears-65-minio-provisioner`
-at the initial audit. No existing worktree was edited, switched, stashed, reset,
-cleaned or deleted.
-
-## Concrete missing prerequisite
-
-EARS-66's `docs/device-pairing.md` explicitly consumes the exact EARS-65 producer
-`48bd3abf31308cb83d92af70d37f2ce23e6eb624`, specifically
-`tools/provision/minio_setup.py:expected_handoffs` and `tools/provision/README.md`.
-Its copied pure-function fixture is explicitly labelled an excerpt, not the
-provider tool. The current base contains none of the seven additive EARS-65 paths:
-
-- `tools/provision/README.md`
-- `tools/provision/minio_setup.py`
-- `tools/provision/test_extra.py`
-- `tools/provision/test_minio_setup.py`
-- `tools/provision/test_review_regressions.py`
-- `tools/provision/test_revocation.py`
-- `tools/provision/test_supported_model.py`
-
-For every path, `git cat-file -e <base>:<path>` exited **128**, the expected
-missing-object/path result. `git log --oneline <base> -- tools/provision` exited
-0 with empty output. This rules out treating only a missing merge ancestry as
-proof: the actual required implementation and tests are also absent from main.
-
-A read-only AST comparison against the exact committed EARS-65 source confirms
-both copied producer functions in EARS-66's fixture are byte-identical to that
-producer. This demonstrates which contract the pairing tests use; it does not
-supply the missing implementation or prove provider IAM behavior.
-
-| AST source segment | SHA-256 |
-| --- | --- |
-| `endpoint_url` | `a87731628bce2aa144cfb83d4bb1a9db7ebd301710466cfc49e4aac2205e662b` |
-| `expected_handoffs` | `ca25e71dbb310656a10b109f44974544d956c5a95c4679177a72c042f1badcb1` |
-
-The older remote EARS-65 checkpoint is not a substitute for the resumed one:
-`267d326` defines the supported exclusive trusted-administrator model, and
-`48bd3ab` adds reserved-`replies` refusal and child-account permission proofs.
-EARS-65's live Done comment describes local-only completion with nothing merged.
-No EARS-65 merge or push of its owner's branch is authorized by this worker's
-bounded assignment. Do not widen it silently.
-
-## Checks actually executed and retained evidence
-
-Private run root:
-`/home/delorenj/.hermes/profiles/earshot-pm/cache/scratch/ears84-relay-audit-Ll5r98Ng`.
-
-The read-only `audit.py` there ran under `env -i`, system Python `-I -B`, private
-HOME/TMPDIR, no inherited credential/proxy environment, and no application or
-provider import. It only launches explicit read-only local git commands. The
-whole audit exited **0**. `audit.json` retains each command's actual and expected
-exit and individual `.log` path. This committed report retains the substantive
-evidence even after temporary scratch is pruned.
-
-| Check | Actual result | Run-root evidence |
+| Work | Exact required commit | `merge-base --is-ancestor <commit> c196267` |
 | --- | --- | --- |
-| Resolve fetched base | Exit 0, exact SHA above | `base.log` |
-| EARS-64 containment | Exit 0 | `ancestry-EARS-64.log` |
-| EARS-65 original/required, EARS-66/69 containment | Exit 1 each | `ancestry-EARS-65-original.log`, `ancestry-EARS-65-required.log`, `ancestry-EARS-66.log`, `ancestry-EARS-69.log` |
-| Resolve fetched EARS-66/69 | Exit 0 each, exact requested SHAs | `remote-ears-66-device-pairing.log`, `remote-ears-69-agent-kit.log` |
-| Enumerate seven required provider files | Exit 0 | `required-provider-paths.log` |
-| Check missing paths | Exit 128 each | `absent-README.md.log`, `absent-minio_setup.py.log`, `absent-test_extra.py.log`, `absent-test_minio_setup.py.log`, `absent-test_review_regressions.py.log`, `absent-test_revocation.py.log`, `absent-test_supported_model.py.log` |
-| Provider history on base | Exit 0, empty | `main-provider-history.log` |
-| Read exact consumer/producer/fixture | Exit 0 each; AST equality assertions passed | `pairing-dependency-contract.log`, `actual-producer-source.log`, `copied-producer-fixture.log` |
-| Preserve EARS-55/57 native plugin 0.1.1 tree | Exit 0; no source changes made | `e55-e57-plugin-tree.log` |
-| Initial owned-worktree status / unmerged files | Exit 0 each, empty | `candidate-initial-status.log`, `unmerged-paths.log` |
+| EARS-64 | `5e26c7ea1e271f3cfcabb33fdc6ea3a4e4fb5960` | Exit 0; already on main |
+| EARS-65 | `48bd3abf31308cb83d92af70d37f2ce23e6eb624` | Exit 0; now on main through `a540df2` |
+| EARS-66 | `946cc2f8f621ab7c784d2607c05528c31ded2e58` | Exit 0; merged into candidate |
+| EARS-69 | `1af6b5eeee4e3f0084cf6f6eb528fbc82ef4d4df` | Exit 0; merged after EARS-66 |
 
-### Tests not run
+The actual seven EARS-65 paths are now present. Comparing all `tools/provision`
+bytes against `48bd3ab` exits **0** (no difference). The EARS-55/57 native Hermes
+plugin tree compares byte-for-byte equal to original main `c5bfeb3`, exit **0**;
+plugin 0.1.1 fixes and all newer-main history are preserved. No other worktree was
+edited, switched, stashed, reset, cleaned or deleted. EARS-68/Android are separate.
 
-- Full documented relay suite: **not run**, because no integrated source
-  candidate was constructed after the prerequisite gate failed.
-- Pairing suite/actual enrollment proof: **not run**; EARS-66 was not merged.
-- Agent-kit guarded tests: **not run**; EARS-69 was not merged.
-- Provider/MinIO, phone/emulator, Docker smoke, live TLS and audibility: **not run**.
+## Executed checks
 
-Historical green tests/reviews on other branches are not execution evidence for
-this checkpoint. The EARS-66 guard was inspected read-only: it deliberately
-selects out subprocess/coarse suites, so it must not be relabelled a complete
-suite if integration resumes. Signed-reader refusal and credential isolation
-have not been newly exercised here and must remain explicit later gates.
+Protected run root, abbreviated `$RUN` below:
 
-## Independently reproducible review
+`/home/delorenj/.hermes/profiles/earshot-pm/cache/scratch/ears84-relay-resume-CHvOxQgP`
 
-Review this checkpoint commit, not a moving branch name, and confirm its sole
-change from the pinned base is this report. No application import, provider
-credential or fixture service is required to reproduce this blocker:
+The tests used a `git archive c196267` snapshot at `$RUN/tree`, existing
+`/home/delorenj/code/earshot-relay/.venv/bin/python` (**Python 3.12.10,
+pytest 9.2.0**), and no dependency sync or shared environment mutation. The final
+checkpoint repeats the full suite after its documentation-only revision; see
+`full-suite-final.log` and the final handoff for that run's result.
+
+| Check | Actual result | Evidence under `$RUN` |
+| --- | --- | --- |
+| Pull main | Exit 0 | `01-pull-main.log` |
+| Merge EARS-66 | Exit 0 | `02-merge-66.log` |
+| Merge EARS-69 | Exit 0 | `03-merge-69.log` |
+| **Complete default relay suite**, `pytest -q ... tests`, no selection plugin or `-k` | **Exit 0; 845 passed, 7 skipped in 154.52s; zero deselected** | `full-suite.log`, `full-suite.exit` |
+| Pairing runner, both pairing test files | **Exit 0; 59 passed in 11.71s; zero deselected** | `pairing-guarded.log`, `pairing-guarded.exit` |
+| Agent-kit documented guarded runner | **Exit 0; 46 passed in 6.75s; zero denied operational attempts after self-check** | `agent-kit-guarded.log`, `agent-kit-guarded.exit` |
+| **Actual landed producer** feeding real pairing owner-CLI approval and encrypted redemption, four endpoint variants | **Exit 0; 4 passed in 1.75s** | `actual-producer-proof.log`, `actual-producer-proof.exit`, `test_actual_producer.py` |
+| Delivered reader bearer / wrong signer refusal and credential isolation | **Exit 0; 1 passed** | `reader-refusal.log`, `reader-refusal.exit`, `test_reader_refusal.py` |
+| Generated OpenAPI matches committed file | **Exit 0** | `openapi.log`, `openapi.exit` |
+
+### Isolation and full-suite coverage
+
+The documented README/CI suite is ordinary `pytest -q` with `testpaths = ["tests"]`.
+The complete run explicitly targeted `tests` without deselecting subprocess,
+ffmpeg, legacy-base migration, scoped admin, stdio MCP, hook or example cases.
+It collected **852 tests**; all but the seven built-in skips executed. The guarded
+pairing/agent-kit results overlap the full suite and are not extra unique tests.
+
+Both repository guard entrypoints were inspected before execution. The pairing
+runner's coarse deselection policy is **not** used to claim the complete suite:
+it only ran the two pairing files, neither of which was deselected. The agent-kit
+runner's boundary self-check passed before importing tests.
+
+For the complete suite, `$RUN/guard/sitecustomize.py` applies to the main Python
+process and inspected Python descendants. It permits only dynamically bound
+loopback fixture listeners registered by that run, blocks external DNS/datagrams
+and unowned loopback connects, and translates unavailable destinations to a real
+connection-refusal error. This safely exercises explicit port-9 and closed-port
+negative tests without contacting unrelated services. It allowlists inspected
+Python CLI/fixture shapes, the exact read-only legacy `git archive`, three static
+admin-FD shell commands, local ffmpeg/ffprobe input/output paths, the reviewed curl
+example after validating its fixture-owned destination, and the hook only with
+its private capture-only CLI. No Docker/provider/secret-manager command is
+allowed. Boundary records are in `boundaries.jsonl`.
+
+Every execution used `env -i`, private mode-0700 HOME/TMPDIR/cache, explicit fake
+AWS keys, metadata disabled, no inherited proxies, profile credentials or TLS
+key-log path. Shell fixture descendants are reviewed allowlisted commands, not a
+general sandbox; **this is Python-level guarding, not OS-level containment**.
+`unshare --user --map-root-user --net --pid --fork /bin/true` exited **1** with
+`Operation not permitted`; the namespace-only test was not forced on. Heavy full
+suite execution ran through `heavy` to yield to other agents.
+
+### Actual producer and signed-reader proof
+
+The actual landed `tools/provision/minio_setup.py` SHA-256 is:
+
+`101b4ed0596626e70bd22665ce950a969b4a283d46ce47fd6189cfe892eb325e`.
+
+The supplemental provenance test imports that actual module under the unchanged
+pairing safety boundary, blocks its `apply` entrypoint, compares `endpoint_url`
+and `expected_handoffs` AST source segments to the copied fixture, then substitutes
+the **actual producer functions** into the existing real owner-CLI regression.
+For HTTPS `:443`, IPv4/IPv6 loopback HTTP `:80`, and HTTPS `:9443`, it produces the
+handoff, approves through the actual CLI with protected owner FD, redeems with the
+expected device signature, decrypts the exact reader bytes, and confirms the
+protected source file was not rewritten. No IAM administration was invoked.
+
+The explicit refusal probe enrolls an ordinary speaker, rejects both delivered
+reader key/secret as `/v1/messages` bearers (**401**), rejects reader-secret and
+foreign Ed25519 signatures at signed test send (**403**), proves zero writes for
+those attempts, then accepts the enrolled signer exactly once. The result and
+control database contain no plaintext reader keys. Full pairing coverage also
+exercises real authenticated loopback TLS and hostname refusal, transcript/key
+substitution, race/restart/revoke, uncertain PUT non-redispatch and authenticated
+report ownership. Agent-kit tests exercise generated CLI examples against local
+fixtures, receipt scoping, alarm authorization, ambient-secret redaction and
+install/upgrade/uninstall only in fake profiles.
+
+## Omissions and warnings
+
+- **Six built-in skips:** SeaweedFS/Garage provider compatibility requires the
+  separate opt-in `EARSHOT_COMPAT_PROVIDERS=1`; not enabled.
+- **One built-in skip:**
+  `tests/test_hermes_hook.py::test_real_cli_wire_never_falls_back_to_localhost_in_private_namespace`;
+  requires private namespaces unavailable on this host invocation.
+- Docker image smoke, real MinIO IAM/revocation suite, external compatibility
+  client installation, Python 3.11/3.13 matrix, deployment, live ingress,
+  Android/emulator, acoustic audibility and paid providers were **not run**.
+  EARS-65's standalone `tools/provision` tests are outside default discovery and
+  were not newly claimed as executed. Producer contract proof is not IAM proof.
+- Raw `git diff --check a540df2 HEAD` exits **2** for ten inherited Markdown
+  hard-break whitespace lines in three EARS-66 archival review reports. They are
+  preserved, not silently edited. Excluding archival `docs/verification/ears-66-*.md`
+  gives exit **0**. No source whitespace findings.
+- No application code or test was authored/repaired during this integration;
+  only this owned checkpoint report changed beyond the conflict-free merges.
+
+## Reproduce independent exact-candidate review
+
+Pin the final checkpoint SHA from the worker handoff, not a moving branch. Confirm
+its diff from `c196267` is only this report, verify all four ancestry checks,
+compare plugin/provisioner trees as above, then archive that pinned commit into a
+fresh protected scratch directory. Inspect the retained guard before reuse and
+replace only its `RUN` constant with the new run root. Scratch may be pruned;
+these retained paths are local evidence, not public artifacts. A new independent
+reviewer must retain their own fresh logs and verdict.
+
+The original complete-suite command from `$RUN/tree` was:
 
 ```sh
-BASE=c5bfeb301763d62cf4484b6e08adf4814dcca4f3
-PRODUCER=48bd3abf31308cb83d92af70d37f2ce23e6eb624
-PAIRING=946cc2f8f621ab7c784d2607c05528c31ded2e58
-KIT=1af6b5eeee4e3f0084cf6f6eb528fbc82ef4d4df
-
-git merge-base --is-ancestor 5e26c7ea1e271f3cfcabb33fdc6ea3a4e4fb5960 "$BASE" # 0
-git merge-base --is-ancestor "$PRODUCER" "$BASE" # 1
-git merge-base --is-ancestor "$PAIRING" "$BASE" # 1
-git merge-base --is-ancestor "$KIT" "$BASE" # 1
-git cat-file -e "$BASE:tools/provision/minio_setup.py" # 128
-git log --oneline "$BASE" -- tools/provision # empty, exit 0
-git show "$PAIRING:docs/device-pairing.md"
-git show "$PAIRING:tests/fixtures/ears65_handoff_contract.py"
-git show "$PRODUCER:tools/provision/minio_setup.py"
-git diff --stat "$BASE" HEAD
-git diff --check "$BASE" HEAD
+PY=/home/delorenj/code/earshot-relay/.venv/bin/python
+heavy env -i HOME="$RUN/home" TMPDIR="$RUN/tmp" XDG_CACHE_HOME="$RUN/cache" \
+  PATH=/home/delorenj/code/earshot-relay/.venv/bin:/usr/bin:/bin \
+  GIT_DIR=/home/delorenj/code/earshot-relay/.git \
+  PYTHONPATH="$RUN/guard:$RUN/tree/src:$RUN/tree" \
+  PYTHONDONTWRITEBYTECODE=1 PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 \
+  AWS_ACCESS_KEY_ID=fixture AWS_SECRET_ACCESS_KEY=fixture-secret \
+  AWS_DEFAULT_REGION=us-east-1 AWS_EC2_METADATA_DISABLED=true NO_PROXY='*' \
+  "$PY" -B -m pytest -q -p no:cacheprovider --basetemp "$RUN/full-pytest" tests
 ```
 
-The producer SHA is currently available locally, not on an advertised remote
-branch. A reviewer lacking that object must obtain it through the owner/PM's
-coordinated durable preservation; do not silently substitute `c345257`.
+Use an unused basetemp on every run. Pairing proof command:
 
-## Next bounded step
+```sh
+env -i PATH=/usr/bin:/bin HOME="$RUN/pair-home" TMPDIR="$RUN/pair-tmp" \
+  XDG_CACHE_HOME="$RUN/pair-cache" AWS_ACCESS_KEY_ID=ears66-fixture \
+  AWS_SECRET_ACCESS_KEY=ears66-fixture-secret AWS_EC2_METADATA_DISABLED=true \
+  NO_PROXY='*' "$PY" -I -B scripts/verify_pairing.py -q -p no:cacheprovider \
+  --basetemp "$RUN/pair-tmp/pytest" tests/test_pairing.py tests/test_pairing_regressions.py
+```
 
-PM should reconcile/preserve the exact EARS-65 resumed candidate and coordinate
-its separately authorized reviewed prerequisite landing, or explicitly revise
-this integration assignment. Then resume from a newly fetched main, verify the
-prerequisites again, preflight and merge EARS-66 before EARS-69 in the isolated
-worktree. Abort any conflict in unowned files. Run the full documented suite and
-separate guarded pairing/agent-kit proofs using sanitized disposable fixtures,
-then obtain independent exact-candidate spec/security and quality verdicts.
-Do not land this branch, retire other worktrees or change live services merely
-because this blocker checkpoint is pushed.
+For the agent-kit runner use the same clean recipe but keys `fixture` /
+`fixture-secret`, kit-specific private directories, and
+`"$PY" -I -B scripts/test_agent_kit_guarded.py --basetemp "$RUN/kit-tmp/pytest"`.
+For each supplemental probe use the pairing recipe, a new basetemp, and replace
+the test paths with `--confcutdir "$RUN" -p tests.conftest "$RUN/test_actual_producer.py"`
+or `"$RUN/test_reader_refusal.py"`. The OpenAPI command uses the full-suite guard
+recipe with `"$PY" -B scripts/gen_openapi.py --check`.
+
+Independent spec/security and quality reviews of the **final exact checkpoint**
+remain pending. Parent coordinates verdicts and any separately authorized
+landing. Do not merge main, deploy, change credentials or delete worktrees based
+on this worker's green fixture results alone.
