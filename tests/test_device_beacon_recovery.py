@@ -40,7 +40,7 @@ def test_disconnect_auth_binding_and_restore_client_api(rig, device):
         assert "authorization" not in request.headers
         with TestClient(create_app(rig.relay, mcp=False), base_url=rig.settings.public_url) as api:
             result = api.post(request.url.path, content=request.content, headers={"Content-Type": "application/json"})
-        return httpx.Response(result.status_code, content=result.content, headers=result.headers)
+        return httpx.Response(result.status_code, stream=httpx.ByteStream(result.content), headers=result.headers)
     client = DeviceBeaconClient(transcript, sign, trusted_origin=rig.settings.public_url,
                                 transport=httpx.MockTransport(exchange))
     try:
@@ -80,7 +80,7 @@ def test_reference_client_offline_outbox_recovery_against_reopened_relay(rig, de
     with TestClient(create_app(reopened, mcp=False), base_url=rig.settings.public_url) as api:
         def online(request):
             result = api.post(request.url.path, content=request.content, headers={"Content-Type": "application/json"})
-            return httpx.Response(result.status_code, content=result.content, headers=result.headers)
+            return httpx.Response(result.status_code, stream=httpx.ByteStream(result.content), headers=result.headers)
         client = DeviceBeaconClient(transcript, sign, trusted_origin=rig.settings.public_url,
                                     transport=httpx.MockTransport(online))
         try:

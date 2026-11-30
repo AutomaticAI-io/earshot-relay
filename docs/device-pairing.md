@@ -237,6 +237,12 @@ Legacy shared-token beacons never establish paired-device proof.
   configured relay HTTPS origin. No trailing slash or query. TLS verification is
   mandatory; the relay requires actual ASGI `https` and that exact Host/origin,
   and ignores `Forwarded`/`X-Forwarded-*`. A proxy forwarding plaintext is refused.
+- Receipt initialization is optional: legacy public URLs accepted by the relay
+  parser but not canonical pairing HTTPS origins (including paths, uppercase
+  hosts and explicit default ports) leave ordinary protected receipts disabled.
+  Both protected routes then return generic `403` without modifying their
+  journal or normalizing a signed origin; unrelated relay startup, scoped
+  status/sends, legacy beacons and receipts keep their established behavior.
 - The `pairing.v1` enrolled Ed25519 key is the only capability. The relay checks
   exact device, enrollment/session, full workspace `{id,endpoint,bucket,region}`,
   locally recomputed transcript fingerprint, configured relay origin, signed
@@ -284,7 +290,15 @@ playback result. An earlier exact retry returns its original acknowledgment even
 if a later phase has already committed; it never rolls progress back. No other
 device receipts, reader secrets, owner credentials or provider error details are
 returned. Responses, including refusals, use `Cache-Control: no-store` and
-`Pragma: no-cache`.
+`Pragma: no-cache`. Report and disconnect acknowledgments are uncompressed:
+clients request `Accept-Encoding: identity` and accept only an absent
+`Content-Encoding` or a single `identity` value (case-insensitive, surrounding
+whitespace ignored). Every other encoding, including empty, repeated or combined
+values, is refused on headers **before reading the response body**. The reference
+client then reads raw 1024-byte chunks, never a decompressor, and refuses a body
+over 8192 bytes whether length-delimited or chunked. Invalid/encoded/mismatched
+acknowledgments do not authorize outbox deletion; retain the exact signed event
+for reconciliation/retry, never downgrade credentials or mint a replacement ID.
 
 ### Signing bytes
 
@@ -384,8 +398,9 @@ player. This transport does not implement a playback worker.
 
 `earshot_relay.device_beacon_client.DeviceBeaconClient` uses authenticated TLS,
 `trust_env=False`, no redirect following, no `SSLKEYLOGFILE`, a bounded per-I/O
-timeout (default 5 s, configurable >0 through 15 s), capped 8192-byte response
-reading and exact acknowledgment validation. It takes the **protected enrolled
+timeout (default 5 s, configurable >0 through 15 s), identity-only raw
+8192-byte response reading and exact acknowledgment validation. This is a per-I/O
+timeout, not an absolute request deadline. It takes the **protected enrolled
 transcript and matching signing key**, not a discovery locator or reader token.
 `prepare(...)` produces the complete signed immutable request; persist that
 request privately **before** `post(prepared)`. Restore it unchanged after offline

@@ -677,8 +677,10 @@ paths:
       tags:
       - pairing
       summary: Report
-      description: 'device-beacon.v1: direct authenticated TLS at the configured origin; no bearer fallback.
-        Closed JSON, maximum 8192 bytes. See docs/device-pairing.md for exact signing bytes and generations.'
+      description: 'device-beacon.v1: direct authenticated TLS at the configured canonical origin; no
+        bearer fallback. Unavailable for noncanonical legacy public URLs without preventing ordinary relay
+        startup. Closed JSON, maximum 8192 bytes. See docs/device-pairing.md for exact signing bytes and
+        generations.'
       operationId: report_v1_device_beacons_post
       requestBody:
         content:
@@ -797,7 +799,9 @@ paths:
         required: true
       responses:
         '200':
-          description: Durably accepted; identical retry returns the original acknowledgment.
+          description: 'Durably accepted; identical retry returns the original acknowledgment. Uncompressed
+            JSON acknowledgment, at most 8192 raw bytes; Content-Encoding absent or identity only; clients
+            request Accept-Encoding: identity.'
           content:
             application/json:
               schema:
@@ -853,8 +857,10 @@ paths:
       tags:
       - pairing
       summary: Disconnect
-      description: 'device-beacon.v1: direct authenticated TLS at the configured origin; no bearer fallback.
-        Closed JSON, maximum 8192 bytes. See docs/device-pairing.md for exact signing bytes and generations.'
+      description: 'device-beacon.v1: direct authenticated TLS at the configured canonical origin; no
+        bearer fallback. Unavailable for noncanonical legacy public URLs without preventing ordinary relay
+        startup. Closed JSON, maximum 8192 bytes. See docs/device-pairing.md for exact signing bytes and
+        generations.'
       operationId: disconnect_v1_device_beacons_disconnect_post
       requestBody:
         content:
@@ -923,7 +929,9 @@ paths:
         required: true
       responses:
         '200':
-          description: Durably accepted; identical retry returns the original acknowledgment.
+          description: 'Durably accepted; identical retry returns the original acknowledgment. Uncompressed
+            JSON acknowledgment, at most 8192 raw bytes; Content-Encoding absent or identity only; clients
+            request Accept-Encoding: identity.'
           content:
             application/json:
               schema:

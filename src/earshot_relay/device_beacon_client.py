@@ -70,13 +70,17 @@ class DeviceBeaconClient:
         raw = canonical(data)
         if len(raw) > MAX_BODY_BYTES:
             raise ControlError("device receipt too large")
-        with self.http.stream("POST", path, content=raw, headers={"Content-Type": "application/json"}) as response:
+        with self.http.stream("POST", path, content=raw,
+                              headers={"Content-Type": "application/json", "Accept-Encoding": "identity"}) as response:
             if response.status_code >= 500:
                 response.raise_for_status()
             if response.status_code != 200 or response.headers.get("location"):
                 raise DeviceBeaconRefused(response.status_code)
+            # HTTPX iter_bytes decodes before yielding; enforce the wire cap without a decoder.
+            if response.headers.get("content-encoding", "identity").strip().lower() != "identity":
+                raise ControlError("encoded receipt acknowledgment refused")
             chunks, length = [], 0
-            for chunk in response.iter_bytes():
+            for chunk in response.iter_raw(chunk_size=1024):
                 length += len(chunk)
                 if length > MAX_BODY_BYTES:
                     raise ControlError("invalid receipt acknowledgment")

@@ -455,7 +455,8 @@ def test_reference_client_refuses_redirects_and_nonmatching_ack(rig, device, sta
     def transport(request):
         requests.append(request)
         assert request.url.path == PATH and "authorization" not in request.headers
-        return httpx.Response(status, json=reply, headers={"Location": "https://evil.invalid"} if status == 307 else {})
+        return httpx.Response(status, stream=httpx.ByteStream(json.dumps(reply).encode()),
+                              headers={"Location": "https://evil.invalid"} if status == 307 else {})
     client = DeviceBeaconClient(transcript, sign, trusted_origin=rig.settings.public_url, transport=httpx.MockTransport(transport))
     try:
         with pytest.raises(Exception):

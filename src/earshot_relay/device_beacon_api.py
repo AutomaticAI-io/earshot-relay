@@ -55,12 +55,15 @@ def wire_contract(*, disconnect=False):
         response = {"type": "object", "additionalProperties": False, "required": fields,
                     "properties": {k: request["properties"][k] for k in fields}}
     return {"requestBody": {"required": True, "content": {"application/json": {"schema": request}}},
-            "responses": {"200": {"description": "Durably accepted; identical retry returns the original acknowledgment.",
+            "responses": {"200": {"description": "Durably accepted; identical retry returns the original acknowledgment. "
+                                                  "Uncompressed JSON acknowledgment, at most 8192 raw bytes; "
+                                                  "Content-Encoding absent or identity only; clients request Accept-Encoding: identity.",
                                    "content": {"application/json": {"schema": response}}},
                           "403": {"description": "device_beacon_refused; no enrolled proof/binding or capability inactive."},
                           "409": {"description": "device_beacon_conflict; identity reuse or non-monotonic progress."},
                           "413": {"description": "too_large; body exceeds 8192 bytes, declared or streamed."}},
-            "description": "device-beacon.v1: direct authenticated TLS at the configured origin; no bearer fallback. "
+            "description": "device-beacon.v1: direct authenticated TLS at the configured canonical origin; no bearer fallback. "
+                           "Unavailable for noncanonical legacy public URLs without preventing ordinary relay startup. "
                            "Closed JSON, maximum 8192 bytes. See docs/device-pairing.md for exact signing bytes and generations."}
 
 

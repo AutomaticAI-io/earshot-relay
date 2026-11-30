@@ -353,8 +353,16 @@ class Relay:
         self.settings = settings
         self.control = Control(settings.control_db, settings) if settings.control_db else None
         from .device_beacons import DeviceBeacons
-        self.device_beacons = (DeviceBeacons(self.control, initialize=True)
-                               if self.control and settings.public_url else None)
+        from .pairing import origin
+        self.device_beacons: DeviceBeacons | None = None
+        if self.control and settings.public_url:
+            try:
+                origin(settings.public_url)
+            except ControlError:
+                # Legacy beacon URLs need not be signing origins. Disable only receipts.
+                pass
+            else:
+                self.device_beacons = DeviceBeacons(self.control, initialize=True)
         self.store = store
         self.writer = writer
         self.tts = tts

@@ -45,7 +45,11 @@ The frozen-source result table below supersedes these development runs. There is
 no standalone configured linter in `pyproject.toml` or CI; AST syntax + Git
 whitespace checks are the applicable local static checks, not an invented lint pass.
 
-## Frozen source execution results
+## Initial frozen source execution results (superseded by review repair)
+
+These were the original implementation gates. Independent review subsequently
+found F1/Q1 and Q2 despite these passes; they are not acceptance of the repaired
+candidate. See the review-repair record below for current provenance/results.
 
 Tested source checkpoint: `c1b56bceff2e95ad959b3535eef1b6c6c6aab375`,
 from a `git archive` at
@@ -168,3 +172,89 @@ that can contain credential-like values are not committed.
 
 The next executable verification command is the full frozen recipe above after
 `CANDIDATE` is the source checkpoint; do not test mutable/shared worker trees.
+
+## Independent review findings and repair
+
+Reviews requested changes on relay `15d52cb9f1fd422a9d204d87ee42107d04dd157c`
+and Earshot `5e6d0ff62d432c1c5a2035b9a7983e8a36fbd9b0`. This section is a
+sanitized resolution record, not reviewer reapproval. Both original bases and
+worker-owned worktrees above remain unchanged; neither candidate may land until
+independent spec/security and quality reviewers reapprove the new exact heads.
+
+### Reproduce the reviewed failures first
+
+Fresh archives of relay base and reviewed candidate were tested under the
+inspected strict runner before repairs, with clean private HOME/HERMES_HOME/
+TMPDIR/cache, dummy credentials and no operational process/network fallback.
+Run: `/home/delorenj/.hermes/profiles/earshot-pm/cache/scratch/ears91-review-repro-osMZA6Ky`.
+The unmodified reviewer probes were copied into that run; their SHA256 values:
+
+- `test_startup_regression.py`: `4e2fbc19df8a0eb0f8b475cef4993cc35175e6434ed83e55127dd5b00a53253f`.
+- `test_legacy_compat.py`: `28d71641d2432663e3ffad71659355d487c5dab023e42ff12443e6a33b4fbe60`.
+- `test_quality_adversarial.py`: `c4e17c42e284423e5fe8465f4832fecdbe64eb507313f1d7f21246e293a5a403`.
+
+| Gate | Actual exit/result |
+|---|---|
+| Base startup + real CLI/legacy HTTP probes | **0; 5 passed in 2.40s** |
+| Reviewed candidate, identical startup + CLI probes | **1; 5 failed in 1.89s**, uncaught canonical-origin error |
+| Reviewed candidate, complete quality adversarial probes | **1; 4 failed, 22 passed in 5.98s**; three startup variants and gzip memory bound |
+
+Q2 reproduced an **8176-byte gzip** body expanding to **8,388,608 bytes**;
+actual client peak traced Python allocation was **22,460,303 bytes** before
+refusal. No decoder/HTTP mocking was used. All three invocations had zero
+post-self-check boundary denials. Raw outputs, keys and fixtures remain private.
+
+### F1 / Q1 resolution: isolate optional protected-origin requirements
+
+Previously accepted public URLs with paths, uppercase hosts or explicit `:443`
+made eager `DeviceBeacons -> Pairing.origin` raise before unrelated relay startup.
+`Relay` now checks the unchanged strict `origin()` before initializing the
+optional component. An origin refusal leaves `device_beacons=None`: report and
+disconnect return generic no-store `403`, no journal is initialized, no signed
+origin is rewritten. Ordinary control initialization and canonical-origin
+receipt journal failures are not silently swallowed. Pairing origin validation,
+key proof and live authorization are unchanged.
+
+`tests/test_device_beacon_review.py` exercises actual `main(['serve'])` config/
+Relay/app creation (only the listening server loop suppressed), health, owner
+status, legacy finished beacons/receipts and both protected-route refusals for
+all three URL variants, using both a pristine control-only DB and an existing
+pairing-schema DB. It checks schema identity and continued strict pairing refusal.
+
+### Q2 resolution: reject encoding before raw acknowledgment reads
+
+The reference client requests `Accept-Encoding: identity` for both report and
+disconnect. It accepts only absent `Content-Encoding` or one case-insensitive
+`identity` value, refusing other/empty/repeated/combined values on headers before
+body iteration. It reads `iter_raw(chunk_size=1024)` with an 8192-byte total cap;
+no HTTPX decompressor is entered. Invalid acknowledgments cannot remove outbox
+events. Existing in-process transport fixtures now return real unread byte
+streams instead of preconsumed responses, preserving raw-stream semantics.
+
+Real private TLS regressions cover the 8 MiB zip bomb on report **and** disconnect,
+encoding-only stalled bodies proving refusal before any body read, identity/
+absent/case variants, exact 8192-byte acceptance and 8193-byte refusal under
+length-delimited **and** chunked framing for both APIs. Request headers are
+checked for identity encoding and no Authorization. Shared relay/Earshot contract
+blocks and generated OpenAPI describe this wire behavior and optional startup.
+Current marked contract SHA256:
+`1395b2ac26636d6fa5ac01fdc8c0fca1b2766e1703560e894c2d8a4044810156`.
+
+### Repair development gates (not exact committed-source acceptance)
+
+First new-regression run: **exit 1; 2 failed, 43 passed**. The two additional
+trailing-slash fixture variants assumed the config parser retained `/`; the
+existing parser strips it. Removed those invalid noncanonical test assumptions;
+no product workaround was made. Corrected snapshot gate: **exit 0; 57 passed in
+7.73s**, including all new regressions, recovery tests and real-app OpenAPI
+regeneration; zero post-self-check guard denials. Zip-bomb peaks were **97,467**
+bytes (report) and **95,222** bytes (disconnect). Snapshot:
+`/home/delorenj/.hermes/profiles/earshot-pm/cache/scratch/ears91-repair-dev2-ENOwqUTU`.
+
+### Repaired frozen candidate verification
+
+Pending the committed source checkpoint and fresh archive gates. The previous
+full/strict/OpenAPI passes above are deliberately not reused for changed source.
+Actual EARS-73 CLI AC5 and parent-named Android adoption remain open independently
+of these repairs; no EARS-73 files, ticket state, live services or IAM were changed.
+
