@@ -39,9 +39,9 @@ def _open(request: urllib.request.Request, timeout: float):
 def _user_agent() -> str:
     try:
         from hermes_cli.version_info import hermes_user_agent
-        return f"earshot-hermes-plugin/0.1.1 {hermes_user_agent('Hermes-Agent')}"
+        return f"earshot-hermes-plugin/0.1.2 {hermes_user_agent('Hermes-Agent')}"
     except Exception:
-        return "earshot-hermes-plugin/0.1.1"
+        return "earshot-hermes-plugin/0.1.2"
 
 
 class RelayError(Exception):

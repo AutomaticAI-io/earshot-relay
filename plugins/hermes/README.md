@@ -9,19 +9,20 @@ the phone locked too.
 - **Reply speaker** (`post_llm_call`): speaks a chat's final replies, only in the chats you
   opt in with `/earshot on`. Off everywhere until then.
 - **`/earshot` command**: `on`, `off`, `test`, `status`, `pause`, `resume`.
-- **Bundled skill** `earshot:earshot-say`: when to speak and how to word receipts.
+- **Bundled skill** `earshot-relay:earshot-say`: when to speak and how to word receipts.
 
 Android only. You run the relay; nothing goes to a service of ours.
 
 ## Install
 
-The plugin lives in this repository under `plugins/hermes`. Until it is in the Hermes plugin
-catalog, link it into a profile:
+The plugin lives in this repository under `plugins/hermes`, and its catalog key and manifest
+name are `earshot-relay` (the bare `earshot` name belongs to an unrelated upstream project).
+Until it is in the Hermes plugin catalog, link it into a profile:
 
 ```sh
 git clone https://github.com/AutomaticAI-io/earshot-relay
-ln -s "$PWD/earshot-relay/plugins/hermes" ~/.hermes/plugins/earshot
-hermes plugins enable earshot
+ln -s "$PWD/earshot-relay/plugins/hermes" ~/.hermes/plugins/earshot-relay
+hermes plugins enable earshot-relay
 ```
 
 `hermes plugins enable` asks for two values and stores them in the profile's `.env`:
@@ -83,7 +84,7 @@ along with the reply speaker; removing the `earshot` toolset from a profile remo
 
 ## Settings
 
-`hermes plugins config earshot`, or under `plugins.entries.earshot.settings` in `config.yaml`:
+`hermes plugins config earshot-relay`, or under `plugins.entries.earshot-relay.settings` in `config.yaml`:
 
 | Key | Default | Meaning |
 |---|---|---|
