@@ -424,6 +424,8 @@ def build_parser() -> argparse.ArgumentParser:
     install_agent_kit(sub)
     from .admin import install as install_admin
     install_admin(sub)
+    from .discovery import install as install_discovery
+    install_discovery(sub)
     return p
 
 
@@ -432,6 +434,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     if argv[:1] == ["agent-kit"]:
         parser.error = lambda message: parser.exit(2, "earshot-relay: invalid agent kit arguments\n")
+    if argv[:1] == ["advertise"]:
+        parser.error = lambda message: parser.exit(2, "earshot-relay: invalid advertisement arguments; use manual HTTPS setup\n")
     args = parser.parse_args(argv)
     from .client import ClientError
 

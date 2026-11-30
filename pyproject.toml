@@ -29,6 +29,9 @@ dependencies = [
     "cryptography>=44,<51",
 ]
 
+[project.optional-dependencies]
+discovery = ["zeroconf>=0.148,<1"]
+
 [project.urls]
 Homepage = "https://store.automaticai.io/earshot/"
 
