@@ -352,6 +352,9 @@ class Relay:
                  clock=now_utc, monotonic=time.monotonic, watchdog_transport=None):
         self.settings = settings
         self.control = Control(settings.control_db, settings) if settings.control_db else None
+        from .device_beacons import DeviceBeacons
+        self.device_beacons = (DeviceBeacons(self.control, initialize=True)
+                               if self.control and settings.public_url else None)
         self.store = store
         self.writer = writer
         self.tts = tts
@@ -759,8 +762,10 @@ class Relay:
     def _receipt_for(self, msg: MessageRow, include_hops: bool = True, *, principal: Principal = OWNER) -> dict:
         beacons = self.store.beacons_for([msg.key])[msg.key]
         ever = self.store.any_beacon() if principal == OWNER else None
-        return derive_receipt(msg, beacons, now=self.clock(), wait_min=self.settings.receipt_wait_min,
-                              beacons_ever=ever, include_hops=include_hops)
+        receipt = derive_receipt(msg, beacons, now=self.clock(), wait_min=self.settings.receipt_wait_min,
+                                 beacons_ever=ever, include_hops=include_hops)
+        receipt["paired_reports"] = self.device_beacons.for_key(msg.channel, msg.key) if self.device_beacons else []
+        return receipt
 
     def _pending_receipt(self, p: PendingRow) -> dict:
         return {
@@ -873,6 +878,8 @@ class Relay:
         ever = self.store.any_beacon() if principal == OWNER else None
         items = [derive_receipt(r, beacons[r.key], now=now, wait_min=self.settings.receipt_wait_min, beacons_ever=ever,
                                 include_hops=False) for r in rows]
+        for row, item in zip(rows, items):
+            item["paired_reports"] = self.device_beacons.for_key(row.channel, row.key) if self.device_beacons else []
         if since:
             next_since = items[-1]["id"] if items else since
         else:

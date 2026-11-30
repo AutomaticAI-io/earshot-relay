@@ -672,6 +672,283 @@ paths:
           content:
             application/json:
               schema: {}
+  /v1/device-beacons:
+    post:
+      tags:
+      - pairing
+      summary: Report
+      description: 'device-beacon.v1: direct authenticated TLS at the configured origin; no bearer fallback.
+        Closed JSON, maximum 8192 bytes. See docs/device-pairing.md for exact signing bytes and generations.'
+      operationId: report_v1_device_beacons_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              properties:
+                app_version:
+                  type: string
+                  maxLength: 80
+                  minLength: 1
+                  pattern: ^[ -~]+$
+                at:
+                  type: string
+                  pattern: ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$
+                  format: date-time
+                  description: Original report time; UTC millisecond timestamp in [2000,2100).
+                channel:
+                  type: string
+                  pattern: ^[a-z0-9][a-z0-9_-]{0,31}$
+                clock_skew_ms:
+                  type: integer
+                  maximum: 86400000.0
+                  minimum: -86400000.0
+                device:
+                  type: string
+                  pattern: ^[a-z0-9][a-z0-9_-]{0,63}$
+                enrollment:
+                  type: string
+                  pattern: ^[A-Za-z0-9_-]{43}$
+                error:
+                  type: string
+                  maxLength: 300
+                  minLength: 1
+                  pattern: ^[ -~]+$
+                fingerprint:
+                  type: string
+                  pattern: ^(?:[0-9a-f]{4}-){7}[0-9a-f]{4}$
+                key:
+                  type: string
+                  maxLength: 512
+                  minLength: 1
+                  pattern: ^[ -~]+$
+                last_modified:
+                  type: string
+                  pattern: ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$
+                  format: date-time
+                  description: Exact listing generation; UTC millisecond timestamp in [2000,2100).
+                phase:
+                  type: string
+                  enum:
+                  - detected
+                  - started
+                  - finished
+                  - failed
+                  - missed
+                receipt_id:
+                  type: string
+                  pattern: ^[0-9a-f]{32}$
+                route:
+                  type: string
+                  maxLength: 2048
+                  minLength: 1
+                  pattern: ^[ -~]+$
+                signature:
+                  type: string
+                  pattern: ^[A-Za-z0-9_-]{86}$
+                version:
+                  type: string
+                  const: device-beacon.v1
+                workspace:
+                  properties:
+                    id:
+                      type: string
+                      maxLength: 512
+                      minLength: 1
+                      pattern: ^[ -~]+$
+                    endpoint:
+                      type: string
+                      maxLength: 512
+                      minLength: 1
+                      pattern: ^[ -~]+$
+                    bucket:
+                      type: string
+                      maxLength: 512
+                      minLength: 1
+                      pattern: ^[ -~]+$
+                    region:
+                      type: string
+                      maxLength: 512
+                      minLength: 1
+                      pattern: ^[ -~]+$
+                  additionalProperties: false
+                  type: object
+                  required:
+                  - id
+                  - endpoint
+                  - bucket
+                  - region
+              additionalProperties: false
+              type: object
+              required:
+              - app_version
+              - at
+              - channel
+              - device
+              - enrollment
+              - fingerprint
+              - key
+              - last_modified
+              - phase
+              - receipt_id
+              - route
+              - signature
+              - version
+              - workspace
+        required: true
+      responses:
+        '200':
+          description: Durably accepted; identical retry returns the original acknowledgment.
+          content:
+            application/json:
+              schema:
+                properties:
+                  version:
+                    type: string
+                    const: device-beacon.v1
+                  receipt_id:
+                    type: string
+                    pattern: ^[0-9a-f]{32}$
+                  device:
+                    type: string
+                    pattern: ^[a-z0-9][a-z0-9_-]{0,63}$
+                  channel:
+                    type: string
+                    pattern: ^[a-z0-9][a-z0-9_-]{0,31}$
+                  key:
+                    type: string
+                    maxLength: 512
+                    minLength: 1
+                    pattern: ^[ -~]+$
+                  last_modified:
+                    type: string
+                    pattern: ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$
+                    format: date-time
+                    description: Exact listing generation; UTC millisecond timestamp in [2000,2100).
+                  phase:
+                    type: string
+                    enum:
+                    - detected
+                    - started
+                    - finished
+                    - failed
+                    - missed
+                additionalProperties: false
+                type: object
+                required:
+                - version
+                - receipt_id
+                - device
+                - channel
+                - key
+                - last_modified
+                - phase
+        '403':
+          description: device_beacon_refused; no enrolled proof/binding or capability inactive.
+        '409':
+          description: device_beacon_conflict; identity reuse or non-monotonic progress.
+        '413':
+          description: too_large; body exceeds 8192 bytes, declared or streamed.
+  /v1/device-beacons/disconnect:
+    post:
+      tags:
+      - pairing
+      summary: Disconnect
+      description: 'device-beacon.v1: direct authenticated TLS at the configured origin; no bearer fallback.
+        Closed JSON, maximum 8192 bytes. See docs/device-pairing.md for exact signing bytes and generations.'
+      operationId: disconnect_v1_device_beacons_disconnect_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              properties:
+                device:
+                  type: string
+                  pattern: ^[a-z0-9][a-z0-9_-]{0,63}$
+                enrollment:
+                  type: string
+                  pattern: ^[A-Za-z0-9_-]{43}$
+                fingerprint:
+                  type: string
+                  pattern: ^(?:[0-9a-f]{4}-){7}[0-9a-f]{4}$
+                route:
+                  type: string
+                  maxLength: 2048
+                  minLength: 1
+                  pattern: ^[ -~]+$
+                signature:
+                  type: string
+                  pattern: ^[A-Za-z0-9_-]{86}$
+                version:
+                  type: string
+                  const: device-beacon.v1
+                workspace:
+                  properties:
+                    id:
+                      type: string
+                      maxLength: 512
+                      minLength: 1
+                      pattern: ^[ -~]+$
+                    endpoint:
+                      type: string
+                      maxLength: 512
+                      minLength: 1
+                      pattern: ^[ -~]+$
+                    bucket:
+                      type: string
+                      maxLength: 512
+                      minLength: 1
+                      pattern: ^[ -~]+$
+                    region:
+                      type: string
+                      maxLength: 512
+                      minLength: 1
+                      pattern: ^[ -~]+$
+                  additionalProperties: false
+                  type: object
+                  required:
+                  - id
+                  - endpoint
+                  - bucket
+                  - region
+              additionalProperties: false
+              type: object
+              required:
+              - device
+              - enrollment
+              - fingerprint
+              - route
+              - signature
+              - version
+              - workspace
+        required: true
+      responses:
+        '200':
+          description: Durably accepted; identical retry returns the original acknowledgment.
+          content:
+            application/json:
+              schema:
+                properties:
+                  version:
+                    type: string
+                    const: device-beacon.v1
+                  device:
+                    type: string
+                    pattern: ^[a-z0-9][a-z0-9_-]{0,63}$
+                  disconnected:
+                    type: boolean
+                    const: true
+                additionalProperties: false
+                type: object
+                required:
+                - version
+                - device
+                - disconnected
+        '403':
+          description: device_beacon_refused; no enrolled proof/binding or capability inactive.
+        '409':
+          description: device_beacon_conflict; identity reuse or non-monotonic progress.
+        '413':
+          description: too_large; body exceeds 8192 bytes, declared or streamed.
   /v1/beacons/{beacon_token}:
     post:
       tags:
@@ -1881,6 +2158,51 @@ components:
       - items
       - next_since
       title: MessageList
+    PairedReportModel:
+      properties:
+        authentication:
+          type: string
+          const: device-beacon.v1
+          title: Authentication
+        device:
+          type: string
+          title: Device
+        channel:
+          type: string
+          title: Channel
+        key:
+          type: string
+          title: Key
+        last_modified:
+          type: string
+          title: Last Modified
+          description: Exact client-reported generation; never merged across generations
+        phase:
+          type: string
+          enum:
+          - detected
+          - started
+          - finished
+          - failed
+          - missed
+          title: Phase
+        at:
+          type: string
+          title: At
+        app_version:
+          type: string
+          title: App Version
+      type: object
+      required:
+      - authentication
+      - device
+      - channel
+      - key
+      - last_modified
+      - phase
+      - at
+      - app_version
+      title: PairedReportModel
     Receipt:
       properties:
         id:
@@ -1944,6 +2266,14 @@ components:
             $ref: '#/components/schemas/DeviceStateModel'
           type: array
           title: Devices
+        paired_reports:
+          items:
+            $ref: '#/components/schemas/PairedReportModel'
+          type: array
+          title: Paired Reports
+          description: Authenticated enrolled-client progress, grouped by exact device/key/last_modified
+            generation. Separate from legacy status/devices/hops; not proof of provider reads or human
+            hearing.
         hint:
           anyOf:
           - type: string
@@ -2033,6 +2363,14 @@ components:
             $ref: '#/components/schemas/DeviceStateModel'
           type: array
           title: Devices
+        paired_reports:
+          items:
+            $ref: '#/components/schemas/PairedReportModel'
+          type: array
+          title: Paired Reports
+          description: Authenticated enrolled-client progress, grouped by exact device/key/last_modified
+            generation. Separate from legacy status/devices/hops; not proof of provider reads or human
+            hearing.
         hint:
           anyOf:
           - type: string

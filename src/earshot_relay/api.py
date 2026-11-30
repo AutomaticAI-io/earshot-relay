@@ -142,6 +142,17 @@ class HopModel(BaseModel):
     error: str | None = Field(description="Device error text; 'skipped' on a finished hop means the user skipped it")
 
 
+class PairedReportModel(BaseModel):
+    authentication: Literal["device-beacon.v1"]
+    device: str
+    channel: str
+    key: str
+    last_modified: str = Field(description="Exact client-reported generation; never merged across generations")
+    phase: Literal["detected", "started", "finished", "failed", "missed"]
+    at: str
+    app_version: str
+
+
 class DeviceStateModel(BaseModel):
     device: str
     status: Literal["detected", "started", "finished", "skipped", "failed", "missed"]
@@ -163,6 +174,9 @@ class ReceiptSummary(BaseModel):
     status_at: str | None
     object_last_modified: str | None = Field(description="The object's LastModified as the phone reported it")
     devices: list[DeviceStateModel]
+    paired_reports: list[PairedReportModel] = Field(default_factory=list, description=(
+        "Authenticated enrolled-client progress, grouped by exact device/key/last_modified generation. "
+        "Separate from legacy status/devices/hops; not proof of provider reads or human hearing."))
     hint: str | None
 
 
@@ -367,6 +381,7 @@ class BearerAuth:
         if path == "/healthz" or BEACON_PATH_RE.match(path) or path in {
             "/v1/pairing/challenge", "/v1/pairing/claim", "/v1/pairing/redeem",
             "/v1/speaker-test/send", "/v1/speaker-test/result", "/v1/speaker-test/report",
+            "/v1/device-beacons", "/v1/device-beacons/disconnect",
         }:
             return await self.app(scope, receive, send)
         if any(path == p or path.startswith(p + "/") for p in self.exempt_prefixes):
@@ -901,6 +916,8 @@ def create_app(relay: Relay, *, serve_beacons: bool | None = None, mcp: bool = T
     _api_routes(app, relay)
     from .pairing_api import install as install_pairing
     install_pairing(app, relay)
+    from .device_beacon_api import install as install_device_beacons
+    install_device_beacons(app, relay)
     if serve_beacons:
         _beacon_route(app, relay)
     compat.install(app, relay, compat_protocols, root=False)

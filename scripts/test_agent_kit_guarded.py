@@ -4,6 +4,7 @@ Invoke with an existing dev environment's python -I -B, not a shared uv sync.
 Before invocation supply env -i with: PATH=/usr/bin:/bin, a new private HOME,
 TMPDIR, XDG_CACHE_HOME, AWS_ACCESS_KEY_ID=fixture,
 AWS_SECRET_ACCESS_KEY=fixture-secret, AWS_EC2_METADATA_DISABLED=true, NO_PROXY=*.
+HERMES_HOME may be supplied only as another private directory under the same scratch.
 All directories must be under the active session's private scratch root, not /tmp.
 Optional --repo tests a frozen archive; optional trailing pytest arguments select
 additional tests under the same boundary. No operational subprocesses are allowed.
@@ -28,11 +29,11 @@ def main():
     required = {"AWS_ACCESS_KEY_ID": "fixture", "AWS_SECRET_ACCESS_KEY": "fixture-secret",
                 "AWS_EC2_METADATA_DISABLED": "true", "NO_PROXY": "*"}
     # CPython may coerce the empty environment's locale at startup.
-    allowed = {*required, "HOME", "TMPDIR", "XDG_CACHE_HOME", "PATH", "LC_CTYPE"}
+    allowed = {*required, "HOME", "HERMES_HOME", "TMPDIR", "XDG_CACHE_HOME", "PATH", "LC_CTYPE"}
     if (os.environ.get("LC_CTYPE", "C.UTF-8") != "C.UTF-8"
             or set(os.environ) - allowed or any(os.environ.get(k) != v for k, v in required.items())):
         parser.error("use the documented clean environment with explicit fake credentials")
-    for name in ("HOME", "TMPDIR", "XDG_CACHE_HOME"):
+    for name in ("HOME", "TMPDIR", "XDG_CACHE_HOME", *(["HERMES_HOME"] if "HERMES_HOME" in os.environ else [])):
         p = Path(os.environ[name])
         if not p.is_absolute() or not p.is_dir() or p.stat().st_mode & 0o077 or "/tmp/" in str(p):
             parser.error("private HOME/TMPDIR/cache directories are required outside /tmp")
