@@ -113,8 +113,16 @@ bearer auth **only** to perform their own cryptographic checks: an owner, agent,
 compat or beacon token cannot substitute for a device proof. Responses use
 `Cache-Control: no-store` and `Pragma: no-cache`. Refusals are generic 403
 `pairing_refused`; body-size failures use the existing capped-reader 413 behavior.
-No sessions or reader secrets appear in ordinary status/capabilities. Access logs
-contain path templates and status only, not bodies, raw paths or references.
+No sessions or reader secrets appear in ordinary status/capabilities. Every field
+is checked against the endpoint's published request schema before opening SQLite;
+wrong types (including integers of any size), patterns, constants and enum values
+receive the same generic 403 without an ERROR log. All six endpoints first look up
+the session or exact device/enrollment pair read-only, so unknown identifiers and
+uninitialized pairing state never seek `BEGIN IMMEDIATE` or initialize schema.
+Those preliminary checks grant no authority: the write transaction rechecks live
+state, revocation and required key proofs before any protected effect.
+
+Access logs contain path templates and status only, not bodies, raw paths or references.
 Upstream proxies must also avoid body/credential logging.
 
 Binary values use unpadded canonical base64url. JSON signing canonicalization is

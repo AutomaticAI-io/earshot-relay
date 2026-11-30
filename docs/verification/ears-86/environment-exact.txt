@@ -1,0 +1,17 @@
+Python: 3.12.10 (main, May 30 2025, 05:37:37) [Clang 20.1.4 ]
+Interpreter: /home/delorenj/.hermes/profiles/earshot-pm/cache/scratch/ears86-pairing-m9wr9h8f/venv/bin/python
+{
+  "pytest": "9.2.0",
+  "zeroconf": "0.154.0",
+  "moto": "5.2.5",
+  "fastapi": "0.165.0",
+  "uvicorn": "0.54.0",
+  "cryptography": "50.0.2",
+  "pyyaml": "6.0.3",
+  "mcp": "2.3.0",
+  "anyio": "4.16.0"
+}
+Pairing module: /home/delorenj/.hermes/profiles/earshot-pm/cache/scratch/ears86-pairing-m9wr9h8f/tree/src/earshot_relay/pairing.py
+Pairing API: /home/delorenj/.hermes/profiles/earshot-pm/cache/scratch/ears86-pairing-m9wr9h8f/tree/src/earshot_relay/pairing_api.py
+Guard module: /home/delorenj/.hermes/profiles/earshot-pm/cache/scratch/ears86-pairing-m9wr9h8f/guard/sitecustomize.py
+Probe SHA256: 491d5daa0718bdbedc956718108c258b03177fc9de5716a508bc2032bee92870

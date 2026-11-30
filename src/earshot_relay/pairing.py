@@ -178,6 +178,14 @@ class Pairing:
         except sqlite3.Error:
             raise ControlError("pairing unavailable") from None
 
+    def require_device(self, device, enrollment):
+        """Read-only admission; the operation must recheck identity and proof under its write lock."""
+        try:
+            with closing(self.control.connect()) as db:
+                self._device_row(db, device, enrollment)
+        except sqlite3.Error:
+            raise ControlError("pairing unavailable") from None
+
     @contextmanager
     def transaction(self):
         try:
@@ -327,11 +335,17 @@ class Pairing:
                 if json.loads(row["base"])["device"] == device:
                     db.execute("UPDATE pairing_sessions SET state='revoked',envelope=NULL WHERE ref=?", (row["ref"],))
 
-    def _device(self, db, device, enrollment, request_id, signature, action):
+    def _device_row(self, db, device, enrollment):
         self._blocked(db, device)
         row = db.execute("SELECT * FROM pairing_devices WHERE device=? AND enrollment=? AND revoked=0",
                          (device, enrollment)).fetchone()
-        if row is None or not isinstance(request_id, str) or not REQUEST_ID.fullmatch(request_id):
+        if row is None:
+            raise ControlError("device capability unavailable")
+        return row
+
+    def _device(self, db, device, enrollment, request_id, signature, action):
+        row = self._device_row(db, device, enrollment)
+        if not isinstance(request_id, str) or not REQUEST_ID.fullmatch(request_id):
             raise ControlError("device capability unavailable")
         transcript = json.loads(row["transcript"])
         verify(transcript["signing_key"], signature, test_proof(action, device, enrollment, request_id))
@@ -389,11 +403,7 @@ class Pairing:
         if status not in ("detected", "started", "finished", "skipped", "failed"):
             raise ControlError("invalid test report")
         with self.transaction() as db:
-            self._blocked(db, device)
-            device_row = db.execute("SELECT * FROM pairing_devices WHERE device=? AND enrollment=? AND revoked=0",
-                                    (device, enrollment)).fetchone()
-            if device_row is None:
-                raise ControlError("device capability unavailable")
+            device_row = self._device_row(db, device, enrollment)
             transcript = json.loads(device_row["transcript"])
             verify(transcript["signing_key"], signature, report_proof(device, enrollment, request_id, status))
             row = db.execute("SELECT * FROM pairing_tests WHERE enrollment=? AND request_id=? AND state='stored'",

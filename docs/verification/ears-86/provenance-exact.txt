@@ -1,0 +1,26 @@
+Archive exact after checks: True
+Mismatches: []
+Unchanged full-suite guard: True
+Boundary summary: {
+  "events": {
+    "guard-loaded": 131,
+    "listener": 73,
+    "network-refused": 18,
+    "process-allowed": 171
+  },
+  "allowed_processes": {
+    "local media": 12,
+    "python": 124,
+    "reviewed curl example": 1,
+    "hook with fixture CLI": 28,
+    "documented admin shell": 4,
+    "read-only legacy archive": 2
+  },
+  "refused_destinations": {
+    "127.0.0.1:9": 1,
+    "127.0.0.1:57581": 16,
+    "127.0.0.1:37543": 1
+  }
+}
+Probe source identical: True
+Results: {'uv-sync': '0', 'red-schema': '1', 'red-identity': '1', 'specsec-base': '1', 'targets-exact': '0', 'specsec-exact': '0', 'pairing-exact': '0', 'openapi-exact': '0', 'environment-exact': '0', 'full-first': '0'}

@@ -1,0 +1,97 @@
+GUARD self-check: PASS (external IP, unrelated loopback, DNS, subprocess, shell refused)
+GUARD active: clean HOME; fake S3; metadata disabled; fixture-created loopback listeners only; subprocess denied
+FFF
+=================================== FAILURES ===================================
+______ test_unknown_speaker_identity_never_seeks_write_lock[device-send] _______
+
+rig = namespace(settings=Settings(s3_endpoint='http://127.0.0.1:36759', bucket='earshot-test', region='us-east-1', channels=...s/profiles/earshot-pm/cache/scratch/ears86-pairing-m9wr9h8f/tmp/red-identity/test_unknown_speaker_identity_0/private'))
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x71a9f2d548f0>
+action = 'send', unknown = 'device'
+
+    @pytest.mark.parametrize("action", SPEAKER_ACTIONS)
+    @pytest.mark.parametrize("unknown", ["device", "unenrolled-device", "enrollment", "mismatched-pair"])
+    def test_unknown_speaker_identity_never_seeks_write_lock(rig, monkeypatch, action, unknown):
+        ref, *_ = enrolled(rig)
+        body = dict(payload(action), enrollment=ref)
+        if unknown == "device":
+            body["device"] = "unknown"
+        elif unknown in ("unenrolled-device", "mismatched-pair"):
+            body["device"] = "second"
+            if unknown == "unenrolled-device":
+                body["enrollment"] = "B" * 43
+        else:
+            body["enrollment"] = "B" * 43
+        statements = trace(monkeypatch, rig.relay.control)
+        with TestClient(create_app(rig.relay, mcp=False), base_url=rig.settings.public_url) as http:
+            response = http.post(endpoint(action), json=body)
+        assert response.status_code == 403 and response.json() == REFUSAL
+        assert any(sql.startswith("SELECT") for sql in statements)
+>       assert "BEGIN IMMEDIATE" not in statements
+E       assert 'BEGIN IMMEDIATE' not in ['BEGIN IMMEDIATE', 'PRAGMA database_list', 'SELECT singleton, contract FROM binding', "SELECT 1 FROM pairing_revoked ...ROM pairing_devices WHERE device='unknown' AND enrollment='7Qj0Wd9ykC2KMc2CE2f7Y_y57ws751LUFqlOhskZLk8' AND revoked=0"]
+
+tests/test_pairing_validation.py:149: AssertionError
+------------------------------ Captured log setup ------------------------------
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [30/Nov/2026 14:28:12] "PUT /earshot-test HTTP/1.1" 200 -
+_____ test_unknown_speaker_identity_never_seeks_write_lock[device-result] ______
+
+rig = namespace(settings=Settings(s3_endpoint='http://127.0.0.1:36759', bucket='earshot-test', region='us-east-1', channels=...s/profiles/earshot-pm/cache/scratch/ears86-pairing-m9wr9h8f/tmp/red-identity/test_unknown_speaker_identity_1/private'))
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x71a9f1b2c0b0>
+action = 'result', unknown = 'device'
+
+    @pytest.mark.parametrize("action", SPEAKER_ACTIONS)
+    @pytest.mark.parametrize("unknown", ["device", "unenrolled-device", "enrollment", "mismatched-pair"])
+    def test_unknown_speaker_identity_never_seeks_write_lock(rig, monkeypatch, action, unknown):
+        ref, *_ = enrolled(rig)
+        body = dict(payload(action), enrollment=ref)
+        if unknown == "device":
+            body["device"] = "unknown"
+        elif unknown in ("unenrolled-device", "mismatched-pair"):
+            body["device"] = "second"
+            if unknown == "unenrolled-device":
+                body["enrollment"] = "B" * 43
+        else:
+            body["enrollment"] = "B" * 43
+        statements = trace(monkeypatch, rig.relay.control)
+        with TestClient(create_app(rig.relay, mcp=False), base_url=rig.settings.public_url) as http:
+            response = http.post(endpoint(action), json=body)
+        assert response.status_code == 403 and response.json() == REFUSAL
+        assert any(sql.startswith("SELECT") for sql in statements)
+>       assert "BEGIN IMMEDIATE" not in statements
+E       assert 'BEGIN IMMEDIATE' not in ['BEGIN IMMEDIATE', 'PRAGMA database_list', 'SELECT singleton, contract FROM binding', "SELECT 1 FROM pairing_revoked ...ROM pairing_devices WHERE device='unknown' AND enrollment='YsE0GRRmq8Ykrqm4peyjBr8ilpGmfPSSVff1OXZlF5M' AND revoked=0"]
+
+tests/test_pairing_validation.py:149: AssertionError
+_____ test_unknown_speaker_identity_never_seeks_write_lock[device-report] ______
+
+rig = namespace(settings=Settings(s3_endpoint='http://127.0.0.1:36759', bucket='earshot-test', region='us-east-1', channels=...s/profiles/earshot-pm/cache/scratch/ears86-pairing-m9wr9h8f/tmp/red-identity/test_unknown_speaker_identity_2/private'))
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x71a9f11b69c0>
+action = 'report', unknown = 'device'
+
+    @pytest.mark.parametrize("action", SPEAKER_ACTIONS)
+    @pytest.mark.parametrize("unknown", ["device", "unenrolled-device", "enrollment", "mismatched-pair"])
+    def test_unknown_speaker_identity_never_seeks_write_lock(rig, monkeypatch, action, unknown):
+        ref, *_ = enrolled(rig)
+        body = dict(payload(action), enrollment=ref)
+        if unknown == "device":
+            body["device"] = "unknown"
+        elif unknown in ("unenrolled-device", "mismatched-pair"):
+            body["device"] = "second"
+            if unknown == "unenrolled-device":
+                body["enrollment"] = "B" * 43
+        else:
+            body["enrollment"] = "B" * 43
+        statements = trace(monkeypatch, rig.relay.control)
+        with TestClient(create_app(rig.relay, mcp=False), base_url=rig.settings.public_url) as http:
+            response = http.post(endpoint(action), json=body)
+        assert response.status_code == 403 and response.json() == REFUSAL
+        assert any(sql.startswith("SELECT") for sql in statements)
+>       assert "BEGIN IMMEDIATE" not in statements
+E       assert 'BEGIN IMMEDIATE' not in ['BEGIN IMMEDIATE', 'PRAGMA database_list', 'SELECT singleton, contract FROM binding', "SELECT 1 FROM pairing_revoked ...ROM pairing_devices WHERE device='unknown' AND enrollment='VCmCL3Dgz7Kaf7OdE7nAFMdcswmHaSM70JgZP0nR1fo' AND revoked=0"]
+
+tests/test_pairing_validation.py:149: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_pairing_validation.py::test_unknown_speaker_identity_never_seeks_write_lock[device-send]
+FAILED tests/test_pairing_validation.py::test_unknown_speaker_identity_never_seeks_write_lock[device-result]
+FAILED tests/test_pairing_validation.py::test_unknown_speaker_identity_never_seeks_write_lock[device-report]
+!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 3 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!
+3 failed, 363 deselected in 1.13s
+GUARD denied attempts after self-check: 0; pytest exit: 1

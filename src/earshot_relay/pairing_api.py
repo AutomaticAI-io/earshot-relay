@@ -1,6 +1,8 @@
 """Pairing routes have their own key proofs; never accept ordinary bearer fallback."""
 from __future__ import annotations
 
+import re
+
 from fastapi import Request
 from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
@@ -35,6 +37,24 @@ def request_schema(action):
             "properties": {f: properties[f] for f in fields}}
 
 
+def validate_request(action, data):
+    """Enforce the closed string-valued schemas shared with OpenAPI before dispatch."""
+    schema = request_schema(action)
+    if (not isinstance(data, dict) or not set(schema["required"]).issubset(data)
+            or (not schema["additionalProperties"] and set(data) - schema["properties"].keys())):
+        raise ControlError("invalid pairing request")
+    for field, value in data.items():
+        rule = schema["properties"][field]
+        if "const" in rule and value != rule["const"]:
+            raise ControlError("invalid pairing request")
+        if "type" in rule and (rule["type"] != "string" or not isinstance(value, str)):
+            raise ControlError("invalid pairing request")
+        if "pattern" in rule and (not isinstance(value, str) or re.fullmatch(rule["pattern"], value) is None):
+            raise ControlError("invalid pairing request")
+        if "enum" in rule and value not in rule["enum"]:
+            raise ControlError("invalid pairing request")
+
+
 def wire_contract(action):
     return {"requestBody": {"required": True, "content": {"application/json": {"schema": request_schema(action)}}},
             "description": "Key-proof pairing protocol; no bearer fallback. See docs/device-pairing.md. "
@@ -48,6 +68,8 @@ def install(app, relay):
         pairing = Pairing(relay.control, initialize=False)
         if action in ("challenge", "claim", "redeem"):
             pairing.require_session(data["session"])
+        else:
+            pairing.require_device(data["device"], data["enrollment"])
         if action == "challenge":
             return pairing.discover(data["session"])
         if action == "claim":
@@ -72,18 +94,7 @@ def install(app, relay):
             if request.query_params or request.headers.get("content-type", "").split(";")[0].strip() != "application/json":
                 raise ControlError("invalid pairing request")
             data = parse_contract(await read_capped(request, 8192))
-            fields = {"version", "session"}
-            if action == "claim":
-                fields |= {"signing_key", "encryption_key", "signature"}
-            elif action == "redeem":
-                fields |= {"fingerprint", "signature"}
-            elif action in ("send", "result", "report"):
-                fields = {"version", "device", "enrollment", "request_id", "signature"}
-                if action == "report":
-                    fields.add("status")
-            expected = "speaker-test.v1" if action in ("send", "result", "report") else VERSION
-            if not isinstance(data, dict) or set(data) != fields or data["version"] != expected:
-                raise ControlError("invalid pairing request")
+            validate_request(action, data)
             result = await run_in_threadpool(dispatch, action, data)
             return JSONResponse(result, headers={"Cache-Control": "no-store", "Pragma": "no-cache"})
         except (ControlError, OSError, ValueError, TypeError):
