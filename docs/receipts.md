@@ -42,9 +42,11 @@ With several phones, the status is the furthest any device got. If devices end i
 
 ## Receipt fields
 
-`GET /v1/messages/{id}` returns `id`, `type`, `speech`, `channel`, `key`, `created_at`, `status`, `status_at`, `object_last_modified`, `devices`, `hint`, `hops`, `paired_reports` (empty when no enrolled phone has reported the key) and `paired_hops` (every accepted paired report with the relay's `received_at`; the list endpoint leaves it out, as it leaves out `hops`). Each hop has `phase`, `device`, `at` (the phone's clock), `at_server` (moved onto the S3 server clock: the bucket's clock, the same one `LastModified` uses), `received_at` (the relay's clock when the beacon arrived), `clock_skew_ms`, `since_upload_ms` and `error` (null unless the phone sent one). The app version is on each entry of `devices[]`, not on hops.
+`GET /v1/messages/{id}` returns `id`, `type`, `speech`, `channel`, `key`, `created_at`, `status`, `status_at`, `object_last_modified`, `devices`, `hint`, `hops`, `playback`, `final`, `paired_reports` (empty when no enrolled phone has reported the key) and `paired_hops` (every accepted paired report with the relay's `received_at`; the list endpoint leaves it out, as it leaves out `hops`). Each hop has `phase`, `device`, `at` (the phone's clock), `at_server` (moved onto the S3 server clock: the bucket's clock, the same one `LastModified` uses), `received_at` (the relay's clock when the beacon arrived), `clock_skew_ms`, `since_upload_ms` and `error` (null unless the phone sent one). The app version is on each entry of `devices[]`, not on hops.
 
 `paired_reports` lists one entry per enrolled phone and object generation that has reported the key, as `{authentication, device, channel, key, last_modified, phase, at, app_version}` (`at` is the phone's clock). `last_modified` is the exact generation the phone listed: a report for an overwritten key's older generation never advances the newer one, and readers must match the generation rather than treat an old entry as the current result. These entries never feed the legacy `status`, `devices`, `hops`, watchdog or one-shot test results, and they make no human-heard claim.
+
+`playback` and `final` (EARS-96, also on every `GET /v1/messages` item) are the answer every client should read: `playback` is the legacy `status` combined with a paired phone's newest-generation phase (`finished` from either side wins), and `final` is the rule `?wait=` stops on. `status`, `devices` and `hops` are unchanged.
 
 ## MCP receipt tool
 

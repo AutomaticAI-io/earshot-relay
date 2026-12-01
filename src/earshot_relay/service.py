@@ -21,7 +21,7 @@ from starlette.concurrency import run_in_threadpool
 
 from . import RECEIPT_WORDING, __version__
 from .auth import authorize
-from .beacons import HEARTBEAT, PHASE_ORDER, TERMINAL, iso_ms, parse_rfc3339, receipt_is_final
+from .beacons import HEARTBEAT, PHASE_ORDER, TERMINAL, iso_ms, parse_rfc3339, playback_status, receipt_is_final
 from .control import OWNER, Control, ControlError, Principal
 from .config import RateLimit, Settings
 from .hygiene import (
@@ -312,6 +312,17 @@ def device_states(hops: list[Hop]) -> dict[str, Hop]:
         if cur is None or h.rank > cur.rank:
             best[h.device] = h
     return best
+
+
+def with_playback(receipt: dict) -> dict:
+    """Add the combined answer every client should read (EARS-96): `playback` and `final`.
+
+    Same rules as the MCP receipt tool and `?wait=`: legacy beacons and the paired phone's newest generation both
+    count. The legacy `status`, `devices` and `hops` are left exactly as they are.
+    """
+    receipt["playback"] = playback_status(receipt)
+    receipt["final"] = receipt_is_final(receipt)
+    return receipt
 
 
 def derive_receipt(msg: MessageRow, beacons: list[BeaconRow], *, now: datetime, wait_min: int, beacons_ever: bool | None,
@@ -910,11 +921,11 @@ class Relay:
                 if failed is None:
                     raise self._missing(message_id)
                 self._check_receipt_row(failed, message_id, principal)
-                return self._failed_receipt(failed)
+                return with_playback(self._failed_receipt(failed))
             self._check_receipt_row(pending, message_id, principal)
-            return self._pending_receipt(pending)
+            return with_playback(self._pending_receipt(pending))
         self._check_receipt_row(msg, message_id, principal)
-        return self._receipt_for(msg, principal=principal)
+        return with_playback(self._receipt_for(msg, principal=principal))
 
     def receipt(self, message_id: str, *, principal: Principal = OWNER) -> dict:
         return self.get_message(message_id, principal=principal)
@@ -968,6 +979,7 @@ class Relay:
         for row, item in zip(rows, items):
             item["paired_reports"] = self.device_beacons.for_key(row.channel, row.key) if self.device_beacons else []
             self._paired_hint(item, row.channel, enrolled)
+            with_playback(item)
         if since:
             next_since = items[-1]["id"] if items else since
         else:

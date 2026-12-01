@@ -2335,6 +2335,27 @@ components:
           description: Authenticated enrolled-client progress, grouped by exact device/key/last_modified
             generation. Separate from legacy status/devices/hops; not proof of provider reads or human
             hearing.
+        playback:
+          type: string
+          enum:
+          - stored
+          - coalescing
+          - write_failed
+          - detected
+          - started
+          - finished
+          - skipped
+          - failed
+          - missed
+          - unconfirmed
+          title: Playback
+          description: 'Read this, not status, to learn whether a phone played it: the legacy status combined
+            with a paired phone''s newest-generation phase (finished from either side wins). Device playback,
+            not human hearing.'
+        final:
+          type: boolean
+          title: Final
+          description: Waiting longer cannot change playback (the rule ?wait= stops on)
         hint:
           anyOf:
           - type: string
@@ -2367,6 +2388,8 @@ components:
       - status_at
       - object_last_modified
       - devices
+      - playback
+      - final
       - hint
       - hops
       title: Receipt
@@ -2441,6 +2464,27 @@ components:
           description: Authenticated enrolled-client progress, grouped by exact device/key/last_modified
             generation. Separate from legacy status/devices/hops; not proof of provider reads or human
             hearing.
+        playback:
+          type: string
+          enum:
+          - stored
+          - coalescing
+          - write_failed
+          - detected
+          - started
+          - finished
+          - skipped
+          - failed
+          - missed
+          - unconfirmed
+          title: Playback
+          description: 'Read this, not status, to learn whether a phone played it: the legacy status combined
+            with a paired phone''s newest-generation phase (finished from either side wins). Device playback,
+            not human hearing.'
+        final:
+          type: boolean
+          title: Final
+          description: Waiting longer cannot change playback (the rule ?wait= stops on)
         hint:
           anyOf:
           - type: string
@@ -2458,6 +2502,8 @@ components:
       - status_at
       - object_last_modified
       - devices
+      - playback
+      - final
       - hint
       title: ReceiptSummary
     StatusBucket:

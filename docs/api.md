@@ -40,7 +40,7 @@ The response also carries `tag`, `normalized` and `truncated`. With `coalesce_wi
 
 ## GET /v1/messages/{id}
 
-`id` is a message id or `latest`. `?wait=N` (0 to 60 seconds) holds the request until the status is final. See [receipts](receipts.md) for the fields and statuses.
+`id` is a message id or `latest`. `?wait=N` (0 to 60 seconds) holds the request until the answer is final. Read `playback`, not `status`: `playback` also counts a phone paired with the relay, and `final` says whether waiting longer could still change it. See [receipts](receipts.md) for the fields and statuses.
 
 ## GET /v1/messages
 

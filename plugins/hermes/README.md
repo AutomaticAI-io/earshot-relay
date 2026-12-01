@@ -48,8 +48,11 @@ In the chat you want spoken (a Telegram DM, a Discord channel, the CLI):
 /earshot pause    stop all Earshot speech from this profile (tool too); /earshot resume undoes it
 ```
 
-`/earshot test` reports `finished` only when the phone sends receipts: set the app's
-**Optional HTTPS beacon endpoint** to the beacon URL the relay prints (`earshot-relay status`).
+`/earshot test` reports `finished` only when the phone sends receipts. A phone paired with the
+relay (protected pairing, Earshot Beta 0.1.22 or later) reports by itself, and the relay must be
+built from main at the EARS-96 commit or later for the plugin to see it. A phone set up from a
+bucket link needs the app's **Optional HTTPS beacon endpoint** set to the beacon URL the relay
+prints (`earshot-relay status`).
 
 Local surfaces (CLI, TUI, Desktop, ACP editors) share one opt-in: `/earshot on` in any of them
 covers all. Opt-in is per chat, not per thread: `/earshot on` in one Telegram forum topic or Slack

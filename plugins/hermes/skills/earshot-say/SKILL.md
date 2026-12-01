@@ -29,8 +29,10 @@ the same news twice.
 
 ## Receipts
 
-Pass `wait_s` (up to 60) when the user wants to know it played. Word the answer the way
-the status words it:
+Pass `wait_s` (up to 60) when the user wants to know it played. The returned `status` is
+the relay's combined playback answer, so a phone paired with the relay counts too; `final`
+says whether waiting longer could still change it. Word the answer the way the status
+words it:
 
 - `finished`: the phone finished playing it. Not proof a person heard it.
 - `stored`, `detected`, `started`: on its way, not finished yet.

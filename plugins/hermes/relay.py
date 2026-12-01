@@ -16,6 +16,18 @@ from dataclasses import dataclass
 from typing import Any, Optional
 
 TERMINAL_STATUSES = frozenset({"finished", "skipped", "failed", "missed", "write_failed"})
+
+
+def playback(receipt: dict) -> Optional[str]:
+    """What the phone did: the relay's combined `playback` (paired phones count), else the legacy `status`."""
+    return receipt.get("playback") or receipt.get("status")
+
+
+def receipt_final(receipt: dict) -> bool:
+    """The relay's `final` when it sends one (EARS-96); an older relay: a terminal legacy status."""
+    if isinstance(receipt.get("final"), bool):
+        return receipt["final"]
+    return receipt.get("status") in TERMINAL_STATUSES
 _IDEMPOTENCY_RE = re.compile(r"[^\x21-\x7e]")
 
 
@@ -123,7 +135,7 @@ class Relay:
         """Long-poll until the receipt is terminal or `total_s` runs out; returns the last receipt."""
         deadline = time.monotonic() + max(0.0, total_s)
         receipt = self.receipt(message_id)
-        while receipt.get("status") not in TERMINAL_STATUSES:
+        while not receipt_final(receipt):
             left = deadline - time.monotonic()
             if left < 1:
                 break

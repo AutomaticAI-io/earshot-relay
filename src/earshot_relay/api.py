@@ -181,6 +181,10 @@ class ReceiptSummary(BaseModel):
     paired_reports: list[PairedReportModel] = Field(default_factory=list, description=(
         "Authenticated enrolled-client progress, grouped by exact device/key/last_modified generation. "
         "Separate from legacy status/devices/hops; not proof of provider reads or human hearing."))
+    playback: StatusLiteral = Field(description=(
+        "Read this, not status, to learn whether a phone played it: the legacy status combined with a paired "
+        "phone's newest-generation phase (finished from either side wins). Device playback, not human hearing."))
+    final: bool = Field(description="Waiting longer cannot change playback (the rule ?wait= stops on)")
     hint: str | None
 
 

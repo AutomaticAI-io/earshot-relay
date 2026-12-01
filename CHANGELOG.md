@@ -7,6 +7,12 @@ receipts describe device playback, never that a person heard anything.
 
 ### Added
 
+- Every receipt client sees a paired phone's playback (EARS-96). `GET /v1/messages/{id}` and each `GET /v1/messages`
+  item add `playback` (the combined answer: legacy status plus a paired phone's phase) and `final` (the `?wait=`
+  rule). The legacy fields are unchanged. The Hermes plugin's `earshot_say` (`wait_s`) and `/earshot test` read them,
+  stop waiting once final and show a paired phone's phases; against an older relay they fall back to `status`. The
+  bundled skills and the curl example tell agents to read `playback`.
+
 - A paired phone's full phase history (EARS-95). `GET /v1/messages/{id}` adds `paired_hops`: every accepted
   device-beacon.v1 report with the relay's `received_at`. The MCP `receipt` tool shows the current generation's
   `paired_hops` with `since_sent_ms`, and the CLI `receipt` prints one line per phase. `paired_reports` is unchanged.

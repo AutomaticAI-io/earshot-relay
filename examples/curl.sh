@@ -19,5 +19,6 @@ id=$(echo "$resp" | jq -r .id)
 # An audio file works too (ogg, opus, mp3, m4a, aac, wav, flac, webm):
 #   curl -fsS -X POST "$URL/v1/messages" -H "Authorization: Bearer $EARSHOT_API_TOKEN" -F file=@ding.mp3
 
-# Receipt: long-poll up to EARSHOT_WAIT seconds (default 30, max 60) for a final status. "finished" means the phone finished playback.
-curl -fsS "$URL/v1/messages/$id?wait=${EARSHOT_WAIT:-30}" -H "Authorization: Bearer $EARSHOT_API_TOKEN" | jq '{status, hops, hint}'
+# Receipt: long-poll up to EARSHOT_WAIT seconds (default 30, max 60) for a final answer. Read "playback" (it also
+# counts a phone paired with the relay); "finished" means the phone finished playback, not that a person heard it.
+curl -fsS "$URL/v1/messages/$id?wait=${EARSHOT_WAIT:-30}" -H "Authorization: Bearer $EARSHOT_API_TOKEN" | jq '{playback, final, status, hops, paired_hops, hint}'

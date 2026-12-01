@@ -15,7 +15,7 @@ import logging
 from pathlib import Path
 from typing import Any
 
-from .relay import RelayError
+from .relay import RelayError, playback, receipt_final
 from .speaker import Speaker, cap_text, chat_key
 
 logger = logging.getLogger(__name__)
@@ -65,12 +65,25 @@ def _session_env(name: str) -> str:
     return get_session_env(name, "") or ""
 
 
+def _paired_hops(receipt: dict) -> list:
+    """A paired phone's phases for the key's newest reported generation (EARS-95 `paired_hops`)."""
+    reports = [p for p in receipt.get("paired_reports") or [] if isinstance(p, dict) and p.get("last_modified")]
+    if not reports:
+        return []
+    generation = max(str(p["last_modified"]) for p in reports)  # canonical UTC millisecond strings
+    return [h for h in receipt.get("paired_hops") or []
+            if isinstance(h, dict) and h.get("phase") and h.get("last_modified") == generation]
+
+
 def _receipt_line(receipt: dict) -> str:
-    status = receipt.get("status") or "unknown"
-    hops = receipt.get("hops") or []
+    status = playback(receipt) or "unknown"
+    hops = [h for h in receipt.get("hops") or [] if isinstance(h, dict) and h.get("phase")]
+    paired = _paired_hops(receipt)
     phases = ", ".join(f"{h.get('phase')} {h.get('at') or h.get('received_at') or ''}".strip()
-                       for h in hops if isinstance(h, dict) and h.get("phase"))
+                       for h in hops + paired)
     line = f"receipt {status}"
+    if paired and not hops:
+        line += " from a paired phone"
     if phases:
         line += f" ({phases})"
     if receipt.get("hint"):
@@ -93,7 +106,8 @@ def make_say_handler(ctx: Any, speaker: Speaker):
             wait_s = max(0, min(60, int((args or {}).get("wait_s") or 0)))
             if wait_s and result["id"]:
                 receipt = relay.wait_for_receipt(result["id"], wait_s)
-                result["status"] = receipt.get("status")
+                result["status"] = playback(receipt)
+                result["final"] = receipt_final(receipt)
                 result["receipt"] = _receipt_line(receipt)
             return json.dumps(result)
         except RelayError as exc:
@@ -164,13 +178,14 @@ def _test(speaker: Speaker) -> str:
     if not message_id:
         return f"Earshot test: the relay accepted it with no id (status {accepted.get('status')})."
     receipt = relay.wait_for_receipt(message_id, TEST_WAIT_S)
-    status = receipt.get("status")
+    status = playback(receipt)
     verdict = {"finished": "the phone played it", "started": "the phone started playing it",
                "detected": "the phone picked it up"}.get(status, "")
     tail = f": {verdict}" if verdict else ""
     if status != "finished" and not receipt.get("hint"):
-        tail += (". If it stays 'stored', the phone has not reported back: check that its Optional HTTPS "
-                 "beacon endpoint points at this relay, or wait for the phone to poll")
+        tail += (". If it stays 'stored', the phone has not reported back: a phone paired with this relay "
+                 "reports by itself; otherwise check that its Optional HTTPS beacon endpoint points at this "
+                 "relay, or wait for the phone to poll")
     return f"Earshot test {message_id}: {_receipt_line(receipt)}{tail}."
 
 
