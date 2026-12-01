@@ -2,11 +2,36 @@
 
 ## Disposition
 
+The final independent **SPEC: PASS / QUALITY: PASS** applies to exact source/test
+candidate `8218fe0a7917b3c80d20bab1f08c84e92f8c64d7`. Its complete report is
+preserved verbatim in
+[ears-87-final-independent-review.md](ears-87-final-independent-review.md).
+It closes R1/R2/D1 and confirms all three acceptance criteria. The parent verified
+that report and dispatched ordinary source delivery; no further code changes or
+review gates are pending.
+
+The delivery commit adds that report and updates this document **only**. Every
+other tracked byte must remain identical to `8218fe0...`; the prior 20-target /
+three-full-suite receipts therefore retain their exact executable/test/config
+binding. This is not a claim of new test executions on documentation changes.
+
 Work branch `ears-87-relay-test-hang`, worktree
-`/home/delorenj/code/earshot-relay/.worktrees/ears-87-relay-test-hang`, based on
-`0558603c8311208f767869260658159c09a497b4`. **Not landed, released or deployed.**
-The parent owns independent review and any later main landing. No board, state,
-label or shared-checkout edits were made.
+`/home/delorenj/code/earshot-relay/.worktrees/ears-87-relay-test-hang`, started from
+`0558603c8311208f767869260658159c09a497b4`. Source delivery is authorized and in
+progress. Before landing, the worker must pull `origin main` without rebase,
+verify the reviewed bytes, fast-forward the clean existing main checkout when
+possible, push main, verify remote ancestry, and remove only its merged worktree
+and local branch. If concurrent source changes invalidate the reviewed tree, the
+combined bytes require their own affected-boundary gates; a conflicting unrelated
+file is not authority to resolve someone else's work.
+
+No release, deployment, live-service, credential or board/state/label operations
+are part of this delivery. The existing optional `image.yml` publishes `:edge` on
+main push, so its active workflow will be temporarily disabled for the source-only
+push and immediately restored; required `ci.yml` stays enabled. Actual push,
+ancestry, cleanup and bounded CI observations are retained in private delivery
+receipts and reported by the worker, not inferred as complete in this pre-push
+commit.
 
 The initial candidate `9ea510d53be6dad64904d71ead0b27d56df42057` was independently
 reviewed **CHANGES_REQUIRED**: its runtime fix passed review, but its two new
@@ -106,8 +131,10 @@ real event-loop threads; assertions and teardown are bounded.
 
 `.github/workflows/ci.yml` runs on **main push or pull_request**, not an ordinary
 work-branch push. It also defines Docker smoke and opt-in SeaweedFS/Garage
-provider gates. No PR, remote CI run, container gate, deployment or publication
-was created or inferred here. Those local container gates remain unexecuted.
+provider gates. The repair/review phase did not create or infer a PR, remote CI
+run, container gate, deployment or publication. The source-delivery phase checks
+actual main-push CI separately; it does not relabel those unexecuted local
+container gates as passed.
 
 ## Repair execution evidence
 
@@ -284,7 +311,9 @@ claim was wrong and is superseded by the queued/selector proof above.
 
 ## Limits and outstanding work
 
-- Final independent review is still required; do not land on main yet.
+- Final independent review passed exact `8218fe0...`; its verbatim report is
+  linked above. The only delivery additions are documentation. Remote landing and
+  CI completion must be verified from actual Git/GitHub results, not this text.
 - Only Python 3.12.10 is exercised locally; CI declares 3.11/3.12/3.13.
 - Seven expected full-suite skips (six Docker providers, one private-namespace
   hook) are unexecuted, not passed. No Docker build/smoke, real provider IAM,
