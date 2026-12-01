@@ -207,9 +207,9 @@ Autoplay lease (EARS-59).
   pre-EARS-93 ones, so 0.1.21 and 0.1.22 phones keep working. An app names the
   channel only when its choice differs from the legacy default, so a phone that
   follows the default also works against a relay that predates the field. The
-  chosen channel is stored with the durable attempt; an exact retry must name the
-  same channel (a retry that names another, or none where one was named, is
-  refused with no write). `result` and `report` requests are unchanged and carry
+  chosen channel is stored with the durable attempt; an exact retry must resolve
+  to the same channel (a retry whose named or default channel differs is refused
+  with no write). `result` and `report` requests are unchanged and carry
   no `channel`.
 - Exact message identity is `msg_` plus the first 32 hex characters of
   `SHA256(canonical(['speaker-test.v1',enrollment,request_id]))`; object key is
