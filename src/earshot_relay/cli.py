@@ -225,8 +225,8 @@ def format_receipt(r: dict) -> str:
             for h in view["hops"]:
                 delta = since_sent_ms(r, h["received_at"])
                 delta = f"{_fmt_ms(delta):>8} since sent" if delta is not None else ""
-                lines.append(f"  {h['phase']:<9} {h['received_at']}  {delta}  (phone {h['at']})  device {h['device']}"
-                             f"  app {h['app_version']}")
+                lines.append("  ".join(x for x in (f"  {h['phase']:<9} {h['received_at']}", delta, f"(phone {h['at']})",
+                                                    f"device {h['device']}", f"app {h['app_version']}") if x))
         else:  # a list item, or an older relay: latest phase only, phone clock
             for p in view["reports"]:
                 lines.append(f"  {p['phase']:<9} {p['at']}  (phone clock, latest phase)  device {p['device']}"

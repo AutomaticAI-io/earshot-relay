@@ -94,6 +94,7 @@ class DeviceBeacons(Pairing):
         PRIMARY KEY(enrollment, channel, key, last_modified));
     CREATE TABLE IF NOT EXISTS device_beacon_disconnected (enrollment TEXT PRIMARY KEY);
     CREATE INDEX IF NOT EXISTS device_beacon_key ON device_beacon_progress(channel, key);
+    CREATE INDEX IF NOT EXISTS device_beacon_event_key ON device_beacon_events(channel, key);
     """
 
     def __init__(self, control, *, initialize=False):
@@ -179,16 +180,15 @@ class DeviceBeacons(Pairing):
         try:
             with closing(self.control.connect()) as db:
                 self.control._live_contract(db)
-                rows = db.execute("SELECT content, received_at FROM device_beacon_events WHERE channel=? AND key=? "
-                                  "ORDER BY last_modified, enrollment, received_at", (channel, key)).fetchall()
-            out = [{k: data[k] for k in ("device", "channel", "key", "last_modified", "phase", "at", "app_version")}
-                   | {"authentication": VERSION, "received_at": received_at}
-                   for data, received_at in ((json.loads(row[0]), row[1]) for row in rows)]
+                rows = db.execute("SELECT enrollment, content, received_at FROM device_beacon_events "
+                                  "WHERE channel=? AND key=?", (channel, key)).fetchall()
+            events = [(row[0], json.loads(row[1]), row[2]) for row in rows]
         except sqlite3.Error:
             raise ControlError("device receipts unavailable") from None
-        # Within one device and generation, ranks strictly advance, so rank order is the true phase order.
-        out.sort(key=lambda e: (e["last_modified"], e["device"], PHASE_ORDER[e["phase"]], e["received_at"]))
-        return out
+        # Within one enrollment and generation, ranks strictly advance, so rank order is the true phase order.
+        events.sort(key=lambda e: (e[1]["last_modified"], e[1]["device"], e[0], PHASE_ORDER[e[1]["phase"]], e[2]))
+        return [{k: data[k] for k in ("device", "channel", "key", "last_modified", "phase", "at", "app_version")}
+                | {"authentication": VERSION, "received_at": received_at} for _, data, received_at in events]
 
     def channel_enrolled(self, channel):
         """True when an enrolled, not revoked or disconnected, paired device was offered `channel` at pairing.
