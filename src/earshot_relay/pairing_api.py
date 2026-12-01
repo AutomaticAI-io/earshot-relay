@@ -26,6 +26,7 @@ def request_schema(action):
         "enrollment": {"type": "string", "pattern": "^[A-Za-z0-9_-]{43}$"},
         "request_id": {"type": "string", "pattern": "^[0-9a-f]{32}$"},
         "status": {"enum": ["detected", "started", "finished", "skipped", "failed"]},
+        "channel": {"type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,31}$"},
     }
     fields = {"challenge": ["version", "session"],
               "claim": ["version", "session", "signing_key", "encryption_key", "signature"],
@@ -33,8 +34,10 @@ def request_schema(action):
               "send": ["version", "device", "enrollment", "request_id", "signature"],
               "result": ["version", "device", "enrollment", "request_id", "signature"],
               "report": ["version", "device", "enrollment", "request_id", "status", "signature"]}[action]
+    # `channel` is optional on send only (EARS-93): the signed follow choice of the phone.
+    optional = ["channel"] if action == "send" else []
     return {"type": "object", "additionalProperties": False, "required": fields,
-            "properties": {f: properties[f] for f in fields}}
+            "properties": {f: properties[f] for f in fields + optional}}
 
 
 def validate_request(action, data):
@@ -78,8 +81,10 @@ def install(app, relay):
             return pairing.redeem(data["session"], data["fingerprint"], data["signature"])
         if action == "report":
             return pairing.report(data["device"], data["enrollment"], data["request_id"], data["status"], data["signature"])
-        fn = pairing.test if action == "send" else pairing.result
-        return fn(relay, data["device"], data["enrollment"], data["request_id"], data["signature"])
+        if action == "send":
+            return pairing.test(relay, data["device"], data["enrollment"], data["request_id"], data["signature"],
+                                data.get("channel"))
+        return pairing.result(relay, data["device"], data["enrollment"], data["request_id"], data["signature"])
 
     async def handle(request: Request, action: str):
         try:

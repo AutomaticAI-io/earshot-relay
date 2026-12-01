@@ -23,7 +23,7 @@ from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 from .beacons import iso_ms
 from .control import ControlError, _safe_directory, canonical_endpoint, parse_contract
-from .keys import content_type_for
+from .keys import CHANNEL_RE, content_type_for
 
 VERSION = "pairing.v1"
 TTL = 300
@@ -343,32 +343,46 @@ class Pairing:
             raise ControlError("device capability unavailable")
         return row
 
-    def _device(self, db, device, enrollment, request_id, signature, action):
+    def _device(self, db, device, enrollment, request_id, signature, action, channel=None):
         row = self._device_row(db, device, enrollment)
         if not isinstance(request_id, str) or not REQUEST_ID.fullmatch(request_id):
             raise ControlError("device capability unavailable")
         transcript = json.loads(row["transcript"])
-        verify(transcript["signing_key"], signature, test_proof(action, device, enrollment, request_id))
+        verify(transcript["signing_key"], signature, test_proof(action, device, enrollment, request_id, channel))
         return transcript
 
-    def test(self, relay, device, enrollment, request_id, signature):
-        """Dispatch at most once; a durable uncertain outcome is never automatically retried."""
+    def test(self, relay, device, enrollment, request_id, signature, channel=None):
+        """Dispatch at most once; a durable uncertain outcome is never automatically retried.
+
+        `channel` is the phone's signed choice of followed channel (EARS-93). Absent, the legacy
+        default applies: the first non-alarm transcript channel by (name, id).
+        """
+        if channel is not None and (not isinstance(channel, str) or not CHANNEL_RE.fullmatch(channel)):
+            raise ControlError("test channel unavailable")
+        requested = channel
         with self.transaction() as db:
-            transcript = self._device(db, device, enrollment, request_id, signature, "send")
+            transcript = self._device(db, device, enrollment, request_id, signature, "send", channel)
             existing = db.execute("SELECT * FROM pairing_tests WHERE enrollment=?", (enrollment,)).fetchone()
+            default = self._default_test_channel(transcript)
+            chosen = default if channel is None else channel
             if existing:
                 if existing["request_id"] != request_id:
                     raise ControlError("test capability already used")
+                if existing["channel"] != chosen:
+                    raise ControlError("test channel differs from the recorded request")
                 return self._test_result(db, existing)
-            channel = min((c for c in transcript["channels"] if c["name"] != "alarm"),
-                          key=lambda c: (c["name"], c["id"]))["name"]
+            if channel is not None and (channel in ("alarm", "replies")
+                                        or channel not in {c["name"] for c in transcript["channels"]}
+                                        or channel not in relay.settings.channels):
+                raise ControlError("test channel unavailable")
+            channel = chosen
             message_id = "msg_" + hashlib.sha256(canonical(["speaker-test.v1", enrollment, request_id])).hexdigest()[:32]
             db.execute("INSERT INTO pairing_tests VALUES(?,?,?,?,'attempted')",
                        (enrollment, request_id, message_id, channel))
         # The durable attempt is never redispatched, even after a crash or uncertain provider failure.
         # Serialize the final authorization and PUT with revoke on the same control DB.
         with self.transaction() as db:
-            self._device(db, device, enrollment, request_id, signature, "send")
+            self._device(db, device, enrollment, request_id, signature, "send", requested)
             if channel not in relay.settings.channels or channel in ("alarm", "replies"):
                 raise ControlError("test channel unavailable")
             try:
@@ -389,6 +403,12 @@ class Pairing:
             row = db.execute("SELECT * FROM pairing_tests WHERE enrollment=?", (enrollment,)).fetchone()
             relay.signal.notify()
             return self._test_result(db, row)
+
+    @staticmethod
+    def _default_test_channel(transcript):
+        """Legacy rule, still used when the phone names no channel: first non-alarm by (name, id)."""
+        return min((c for c in transcript["channels"] if c["name"] != "alarm"),
+                   key=lambda c: (c["name"], c["id"]))["name"]
 
     def result(self, relay, device, enrollment, request_id, signature):
         with self.transaction() as db:
@@ -431,9 +451,13 @@ def report_proof(device, enrollment, request_id, status):
                       "enrollment": enrollment, "request_id": request_id, "status": status})
 
 
-def test_proof(action, device, enrollment, request_id):
-    return canonical({"version": "speaker-test.v1", "action": action, "device": device,
-                      "enrollment": enrollment, "request_id": request_id})
+def test_proof(action, device, enrollment, request_id, channel=None):
+    # `channel` is signed only on send and only when named, so a 0.1.21/0.1.22 phone's proof is unchanged.
+    body = {"version": "speaker-test.v1", "action": action, "device": device,
+            "enrollment": enrollment, "request_id": request_id}
+    if channel is not None:
+        body["channel"] = channel
+    return canonical(body)
 
 
 # Prevent pytest from collecting the wire-codec helper when imported in a test module.

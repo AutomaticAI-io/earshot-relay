@@ -565,6 +565,9 @@ paths:
                 signature:
                   type: string
                   pattern: ^[A-Za-z0-9_-]{86}$
+                channel:
+                  type: string
+                  pattern: ^[a-z0-9][a-z0-9_-]{0,31}$
               additionalProperties: false
               type: object
               required:

@@ -3,6 +3,16 @@
 All notable changes. Versions follow semver. A `202` always means stored (or, with `coalesce_window_s`, held), never played;
 receipts describe device playback, never that a person heard anything.
 
+## Unreleased
+
+### Added
+
+- `POST /v1/speaker-test/send` accepts an optional signed `channel`, so a paired phone's Send test sound lands on a
+  channel the phone follows (EARS-93). The relay accepts it only if it is a transcript channel, not `alarm` or
+  `replies`, and configured here; a retry of the same request must name the same channel. Without it the legacy
+  choice (first non-alarm transcript channel by name, then ID) and the signed bytes are unchanged, so existing
+  phones keep working. See [docs/device-pairing.md](docs/device-pairing.md).
+
 ## 1.1.3 (2026-11-27)
 
 Directory-listing and docs release: the public Hermes recipe.

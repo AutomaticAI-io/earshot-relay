@@ -178,20 +178,39 @@ backup lifecycle just like the control DB and handoff.
 The enrolled Ed25519 key is the capability. No owner, unrestricted agent, shared
 beacon token or newly issued bearer token is delivered to the app. Each enrollment
 has **one provider PUT attempt total**, not one per retry, day or session read.
-The request cannot select text, channel, speech mode, voice, tag, alarm or message
-ID. It writes UTF-8 `Earshot speaker test.` as one ordinary `.say` on the first
-lexicographically sorted approved non-alarm channel **name** (channel ID breaks
-any tie), through the existing writer
-adapter and shared rate limiter. Admission/refund and global/alarm window reads
+The request cannot select text, speech mode, voice, tag, alarm or message
+ID. It writes UTF-8 `Earshot speaker test.` as one ordinary `.say` on one approved
+non-alarm channel, through the existing writer adapter and shared rate limiter.
+Which channel (EARS-93): the relay does not know which channels the phone follows
+(the follow choice is local), so the phone names it. The rule on both sides is
+**the first, by channel name (channel ID breaks any tie), of the transcript's
+non-alarm channels that the phone follows**. If the phone follows none, the app
+refuses before contacting the relay and says so in plain words ("No allowed
+channel followed; follow or add a non-alarm channel"). The relay accepts a named
+channel only if it is a channel name in the enrollment transcript, is not `alarm`
+or `replies`, and is configured on this relay; otherwise it refuses
+(`test channel unavailable`) and writes nothing. When no channel is named, the
+relay keeps the legacy choice: the first non-alarm transcript channel by
+(name, ID). Admission/refund and global/alarm window reads
 are synchronized across normal ASGI sends and pairing worker threads; the lock
 covers in-memory accounting only, never provider I/O. Other devices following
 that ordinary channel may also play it; this is not private delivery or an
 Autoplay lease (EARS-59).
 
 - `POST /v1/speaker-test/send`: `{version:'speaker-test.v1',device,enrollment,
-  request_id,signature}`. `request_id` is a client-generated lowercase 32-hex
-  identifier, retained for every retry. Signature covers canonical
-  `{version:'speaker-test.v1',action:'send',device,enrollment,request_id}`.
+  request_id,[channel],signature}`. `request_id` is a client-generated lowercase 32-hex
+  identifier, retained for every retry. `channel` is optional and matches the relay
+  channel-name pattern `^[a-z0-9][a-z0-9_-]{0,31}$`. Signature covers canonical
+  `{version:'speaker-test.v1',action:'send',device,enrollment,request_id}`, plus
+  `channel` when the request carries it, so a named channel cannot be swapped,
+  added or dropped in flight. Without `channel` the signed bytes are exactly the
+  pre-EARS-93 ones, so 0.1.21 and 0.1.22 phones keep working. An app names the
+  channel only when its choice differs from the legacy default, so a phone that
+  follows the default also works against a relay that predates the field. The
+  chosen channel is stored with the durable attempt; an exact retry must name the
+  same channel (a retry that names another, or none where one was named, is
+  refused with no write). `result` and `report` requests are unchanged and carry
+  no `channel`.
 - Exact message identity is `msg_` plus the first 32 hex characters of
   `SHA256(canonical(['speaker-test.v1',enrollment,request_id]))`; object key is
   `<selected-channel>/<message-id-without-msg_>.say`. This is immutable and scoped
