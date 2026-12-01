@@ -7,6 +7,10 @@ receipts describe device playback, never that a person heard anything.
 
 ### Added
 
+- A paired phone's full phase history (EARS-95). `GET /v1/messages/{id}` adds `paired_hops`: every accepted
+  device-beacon.v1 report with the relay's `received_at`. The MCP `receipt` tool shows the current generation's
+  `paired_hops` with `since_sent_ms`, and the CLI `receipt` prints one line per phase. `paired_reports` is unchanged.
+
 - Agents see a paired phone's playback (EARS-94). The MCP `receipt` tool adds `paired_status`, `paired_reports`
   (the key's newest object generation only) and `playback`; `summary`, `final` and `wait_seconds` take the paired
   phone into account. `recent` adds `paired_status` and `playback`, and the CLI `receipt`/`ls` print the paired

@@ -19,7 +19,7 @@ from mcp.types import CallToolResult, TextContent, ToolAnnotations
 
 from . import RECEIPT_WORDING, __version__
 from .auth import current_token
-from .beacons import paired_view, playback_status, receipt_is_final
+from .beacons import paired_view, playback_status, receipt_is_final, since_sent_ms
 from .keys import is_valid_channel
 
 
@@ -78,7 +78,8 @@ RECEIPT_DESCRIPTION = (
     "bucket changed or audio was unavailable) or unconfirmed (no device report yet). wait_seconds (0-60) waits for a final status; "
     "`final` says whether waiting longer could still change it. `status` and `hops` come from phones that post to the "
     "relay's shared beacon URL. A phone paired through protected pairing reports separately: its phase is in "
-    "`paired_status` and `paired_reports` (newest object generation only), and `playback`, `summary` and `final` take "
+    "`paired_status` and `paired_reports` (newest object generation only; `paired_hops` lists every phase it reported, "
+    "with `since_sent_ms` on the relay clock), and `playback`, `summary` and `final` take "
     "both into account, so read `playback`, not `status`, to learn whether any phone played it. A finished receipt "
     "means the phone finished playing it, not that a person heard it."
 )
@@ -279,6 +280,9 @@ def build_mcp(backend: Backend, *, alarm_allowed: bool) -> MCPServer:
             "paired_reports": [{"device": p["device"], "phase": p["phase"], "at": p["at"],
                                 "last_modified": p["last_modified"], "app_version": p["app_version"]}
                                for p in (view["reports"] if view else [])],
+            "paired_hops": [{"device": h["device"], "phase": h["phase"], "at": h["at"], "received_at": h["received_at"],
+                             "since_sent_ms": since_sent_ms(r, h["received_at"])}
+                            for h in (view["hops"] if view else [])],
             "hint": r.get("hint"),
             "note": RECEIPT_WORDING,
         }

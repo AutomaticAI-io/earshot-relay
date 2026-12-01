@@ -2169,6 +2169,56 @@ components:
       - items
       - next_since
       title: MessageList
+    PairedHopModel:
+      properties:
+        authentication:
+          type: string
+          const: device-beacon.v1
+          title: Authentication
+        device:
+          type: string
+          title: Device
+        channel:
+          type: string
+          title: Channel
+        key:
+          type: string
+          title: Key
+        last_modified:
+          type: string
+          title: Last Modified
+          description: Exact client-reported generation; never merged across generations
+        phase:
+          type: string
+          enum:
+          - detected
+          - started
+          - finished
+          - failed
+          - missed
+          title: Phase
+        at:
+          type: string
+          title: At
+        app_version:
+          type: string
+          title: App Version
+        received_at:
+          type: string
+          title: Received At
+          description: Relay clock when the relay accepted this report
+      type: object
+      required:
+      - authentication
+      - device
+      - channel
+      - key
+      - last_modified
+      - phase
+      - at
+      - app_version
+      - received_at
+      title: PairedHopModel
     PairedReportModel:
       properties:
         authentication:
@@ -2296,6 +2346,15 @@ components:
           type: array
           title: Hops
           description: One hop per (device, phase), earliest kept, ordered by server time
+        paired_hops:
+          items:
+            $ref: '#/components/schemas/PairedHopModel'
+          type: array
+          title: Paired Hops
+          description: Every accepted paired report (device-beacon.v1), per exact device and last_modified
+            generation, in phase order, with the relay's receive time. paired_reports keeps only the latest
+            phase of each. Separate from legacy status/devices/hops; not proof of provider reads or human
+            hearing.
       type: object
       required:
       - id

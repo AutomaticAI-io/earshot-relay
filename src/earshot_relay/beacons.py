@@ -86,8 +86,15 @@ def paired_view(receipt: dict) -> dict | None:
         phase = min(finals, key=FINAL_PREFERENCE.index)
     else:
         phase = max((p["phase"] for p in current if p["phase"] not in TERMINAL), key=PHASE_ORDER.__getitem__)
+    hops = [h for h in receipt.get("paired_hops") or [] if h.get("last_modified") == generation]
     return {"generation": generation, "phase": phase, "final": phase == "finished" or len(finals) == len(current),
-            "reports": current, "older_generations": len(entries) - len(current)}
+            "reports": current, "hops": hops, "older_generations": len(entries) - len(current)}
+
+
+def since_sent_ms(receipt: dict, received_at: str | None) -> int | None:
+    """Relay receive time minus the message's relay `created_at`: both on the relay clock, so no phone skew."""
+    sent, got = parse_rfc3339(receipt.get("created_at")), parse_rfc3339(received_at)
+    return round((got - sent).total_seconds() * 1000) if sent and got else None
 
 
 def playback_status(receipt: dict) -> str:

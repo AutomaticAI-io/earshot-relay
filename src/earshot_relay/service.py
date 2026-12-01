@@ -830,6 +830,9 @@ class Relay:
         receipt = derive_receipt(msg, beacons, now=self.clock(), wait_min=self.settings.receipt_wait_min,
                                  beacons_ever=ever, include_hops=include_hops)
         receipt["paired_reports"] = self.device_beacons.for_key(msg.channel, msg.key) if self.device_beacons else []
+        if include_hops:
+            receipt["paired_hops"] = (self.device_beacons.history_for_key(msg.channel, msg.key)
+                                      if self.device_beacons else [])
         self._paired_hint(receipt, msg.channel, {})
         return receipt
 

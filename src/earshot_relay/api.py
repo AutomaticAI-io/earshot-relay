@@ -153,6 +153,10 @@ class PairedReportModel(BaseModel):
     app_version: str
 
 
+class PairedHopModel(PairedReportModel):
+    received_at: str = Field(description="Relay clock when the relay accepted this report")
+
+
 class DeviceStateModel(BaseModel):
     device: str
     status: Literal["detected", "started", "finished", "skipped", "failed", "missed"]
@@ -183,6 +187,10 @@ class ReceiptSummary(BaseModel):
 class Receipt(ReceiptSummary):
     model_config = ConfigDict(title="Receipt")
     hops: list[HopModel] = Field(description="One hop per (device, phase), earliest kept, ordered by server time")
+    paired_hops: list[PairedHopModel] = Field(default_factory=list, description=(
+        "Every accepted paired report (device-beacon.v1), per exact device and last_modified generation, in phase "
+        "order, with the relay's receive time. paired_reports keeps only the latest phase of each. Separate from "
+        "legacy status/devices/hops; not proof of provider reads or human hearing."))
 
 
 class MessageList(BaseModel):

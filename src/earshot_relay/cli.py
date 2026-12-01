@@ -14,7 +14,7 @@ import sys
 import time
 
 from . import RECEIPT_WORDING, __version__
-from .beacons import paired_view, playback_status, receipt_is_final
+from .beacons import paired_view, playback_status, receipt_is_final, since_sent_ms
 from .config import ConfigError
 
 EXIT_OK, EXIT_ERROR, EXIT_NOT_PLAYED, EXIT_TIMEOUT = 0, 1, 3, 4
@@ -220,9 +220,17 @@ def format_receipt(r: dict) -> str:
         lines.append(f"  {h['phase']:<9} {h['at_server']}  {delta}  device {h['device']}{skew}{err}".rstrip())
     view = paired_view(r)
     if view:
-        lines.append(f"  paired phone reports (object generation {view['generation']}, phone clock):")
-        for p in view["reports"]:
-            lines.append(f"  {p['phase']:<9} {p['at']}  device {p['device']}  app {p['app_version']}")
+        lines.append(f"  paired phone reports (object generation {view['generation']}):")
+        if view["hops"]:
+            for h in view["hops"]:
+                delta = since_sent_ms(r, h["received_at"])
+                delta = f"{_fmt_ms(delta):>8} since sent" if delta is not None else ""
+                lines.append(f"  {h['phase']:<9} {h['received_at']}  {delta}  (phone {h['at']})  device {h['device']}"
+                             f"  app {h['app_version']}")
+        else:  # a list item, or an older relay: latest phase only, phone clock
+            for p in view["reports"]:
+                lines.append(f"  {p['phase']:<9} {p['at']}  (phone clock, latest phase)  device {p['device']}"
+                             f"  app {p['app_version']}")
         if view["older_generations"]:
             lines.append(f"  ({view['older_generations']} report(s) for an older generation of this key ignored)")
     lines.append(f"status: {r['status']}" + (f" at {r['status_at']}" if r.get("status_at") else ""))

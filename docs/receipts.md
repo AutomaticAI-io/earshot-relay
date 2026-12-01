@@ -42,7 +42,7 @@ With several phones, the status is the furthest any device got. If devices end i
 
 ## Receipt fields
 
-`GET /v1/messages/{id}` returns `id`, `type`, `speech`, `channel`, `key`, `created_at`, `status`, `status_at`, `object_last_modified`, `devices`, `hint`, `hops` and `paired_reports` (empty when no enrolled phone has reported the key). Each hop has `phase`, `device`, `at` (the phone's clock), `at_server` (moved onto the S3 server clock: the bucket's clock, the same one `LastModified` uses), `received_at` (the relay's clock when the beacon arrived), `clock_skew_ms`, `since_upload_ms` and `error` (null unless the phone sent one). The app version is on each entry of `devices[]`, not on hops.
+`GET /v1/messages/{id}` returns `id`, `type`, `speech`, `channel`, `key`, `created_at`, `status`, `status_at`, `object_last_modified`, `devices`, `hint`, `hops`, `paired_reports` (empty when no enrolled phone has reported the key) and `paired_hops` (every accepted paired report with the relay's `received_at`; the list endpoint leaves it out, as it leaves out `hops`). Each hop has `phase`, `device`, `at` (the phone's clock), `at_server` (moved onto the S3 server clock: the bucket's clock, the same one `LastModified` uses), `received_at` (the relay's clock when the beacon arrived), `clock_skew_ms`, `since_upload_ms` and `error` (null unless the phone sent one). The app version is on each entry of `devices[]`, not on hops.
 
 `paired_reports` lists one entry per enrolled phone and object generation that has reported the key, as `{authentication, device, channel, key, last_modified, phase, at, app_version}` (`at` is the phone's clock). `last_modified` is the exact generation the phone listed: a report for an overwritten key's older generation never advances the newer one, and readers must match the generation rather than treat an old entry as the current result. These entries never feed the legacy `status`, `devices`, `hops`, watchdog or one-shot test results, and they make no human-heard claim.
 
@@ -51,11 +51,12 @@ With several phones, the status is the furthest any device got. If devices end i
 The MCP `receipt` tool keeps the legacy `status` and `hops` as they are and adds the paired view beside them:
 
 - `paired_status`: the paired phase for the key's newest generation (`null` when no paired phone has reported it).
+- `paired_hops`: every phase each paired phone reported for that generation, in order: `device`, `phase`, `at` (phone clock), `received_at` and `since_sent_ms` (relay clock: time from the relay accepting the message to the relay accepting the report). A phase the phone skipped is not filled in.
 - `paired_reports`: that generation's entries (`device`, `phase`, `at`, `last_modified`, `app_version`). When older generations were reported too, `older_paired_generations_ignored` gives their count.
 - `playback`: the best answer from both sides. `finished` from either side wins; otherwise the further-along phase.
 - `summary` and `final` follow `playback`. A summary that comes from the paired phone ends with "Reported by a paired phone."
 
-`recent` adds `paired_status` and `playback` to each item. The CLI `earshot-relay receipt <id>` prints the paired reports for the current generation, then `status:` (legacy), `paired:` and `playback:` lines; `earshot-relay ls` appends `paired <phase>` to a message a paired phone reported.
+`recent` adds `paired_status` and `playback` to each item. The CLI `earshot-relay receipt <id>` prints one line per paired phase for the current generation (relay time, time since sent, phone time), then `status:` (legacy), `paired:` and `playback:` lines; `earshot-relay ls` appends `paired <phase>` to a message a paired phone reported.
 
 Clock skew: the app sends `clock_skew_ms` (phone clock minus the S3 server clock, from the listing's `Date` header) when it knows it, and the relay computes `at_server = at - clock_skew_ms`. `since_upload_ms` is the time from the object's `LastModified` (as the phone saw it) to that hop, both on the server clock. Treat it as a rough figure.
 

@@ -171,6 +171,25 @@ class DeviceBeacons(Pairing):
         except sqlite3.Error:
             raise ControlError("device receipts unavailable") from None
 
+    def history_for_key(self, channel, key):
+        """Every accepted event for the key, per exact device and generation, with the relay's receive time.
+
+        Same authority as `for_key` (callers authorize first); never merged into the legacy aggregate.
+        """
+        try:
+            with closing(self.control.connect()) as db:
+                self.control._live_contract(db)
+                rows = db.execute("SELECT content, received_at FROM device_beacon_events WHERE channel=? AND key=? "
+                                  "ORDER BY last_modified, enrollment, received_at", (channel, key)).fetchall()
+            out = [{k: data[k] for k in ("device", "channel", "key", "last_modified", "phase", "at", "app_version")}
+                   | {"authentication": VERSION, "received_at": received_at}
+                   for data, received_at in ((json.loads(row[0]), row[1]) for row in rows)]
+        except sqlite3.Error:
+            raise ControlError("device receipts unavailable") from None
+        # Within one device and generation, ranks strictly advance, so rank order is the true phase order.
+        out.sort(key=lambda e: (e["last_modified"], e["device"], PHASE_ORDER[e["phase"]], e["received_at"]))
+        return out
+
     def channel_enrolled(self, channel):
         """True when an enrolled, not revoked or disconnected, paired device was offered `channel` at pairing.
 

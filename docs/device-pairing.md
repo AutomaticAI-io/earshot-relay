@@ -398,7 +398,16 @@ to set a beacon endpoint: it is dropped once a paired report exists, and when th
 channel has an enrolled (not revoked or disconnected) paired device that has
 not reported yet, it is the plain "no device has reported this message yet"
 channel hint. The relay cannot tell which offered channels the phone follows,
-so an offered channel counts. Limit: the relay does not record the generation it
+so an offered channel counts. Single-message reads (`GET /v1/messages/{id}`, not the list) also carry
+additive `paired_hops` (EARS-95): every accepted event, each exactly
+`{authentication,device,channel,key,last_modified,phase,at,app_version,
+received_at}`, in phase order per exact device and generation. `received_at`
+is the relay clock when it accepted the report. `paired_reports` keeps its
+exact shape and still lists only the latest phase. Missing intermediate phases
+stay missing; the relay never fills them in. The MCP `receipt` tool shows the
+current generation's `paired_hops` with `since_sent_ms` (`received_at` minus
+the message's `created_at`, both on the relay clock), and the CLI `receipt`
+prints one line per phase. Limit: the relay does not record the generation it
 wrote, so if a key were rewritten and only a phone holding the older generation
 had reported, that older generation would read as current. Keys are unique per
 message id, so this needs an overwritten or retried put.
