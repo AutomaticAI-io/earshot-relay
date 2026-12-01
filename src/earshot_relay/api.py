@@ -721,14 +721,15 @@ def _api_routes(app: FastAPI, relay: Relay) -> None:
         tags=["core"],
         summary="The receipt: did the phone play it?",
         description=(
-            "message_id may be 'latest'. wait=1..60 long-polls until the status is finished, skipped, failed or missed, "
+            "message_id may be 'latest'. Read `playback` (the legacy status combined with a paired phone's phase), not "
+            "`status`. wait=1..60 long-polls until `final` is true (waiting longer cannot change `playback`), "
             "or the time is up. " + RECEIPT_STATUS_DOC + " A message with no beacon after EARSHOT_RELAY_RECEIPT_WAIT_MIN "
             "reads unconfirmed, which can still change if a beacon the phone parked while offline arrives."
         ),
         responses=_errors(401, 403, 404, 422),
     )
     async def get_message(request: Request, message_id: str,
-                          wait: int = Query(0, ge=0, le=60, description="Seconds to long-poll for a terminal status")):
+                          wait: int = Query(0, ge=0, le=60, description="Seconds to long-poll until the receipt is final")):
         principal = request.state.principal
         if principal.kind == "scoped":
             require_scoped_core(relay, principal)

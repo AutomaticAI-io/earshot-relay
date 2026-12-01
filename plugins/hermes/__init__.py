@@ -78,7 +78,9 @@ def _paired_hops(receipt: dict) -> list:
 def _receipt_line(receipt: dict) -> str:
     status = playback(receipt) or "unknown"
     hops = [h for h in receipt.get("hops") or [] if isinstance(h, dict) and h.get("phase")]
-    paired = _paired_hops(receipt)
+    # Paired phases only beside the relay's combined answer: an EARS-95 relay without `playback` would print
+    # "receipt stored" next to a paired "finished", which contradicts itself.
+    paired = _paired_hops(receipt) if "playback" in receipt else []
     phases = ", ".join(f"{h.get('phase')} {h.get('at') or h.get('received_at') or ''}".strip()
                        for h in hops + paired)
     line = f"receipt {status}"

@@ -303,9 +303,10 @@ paths:
       tags:
       - core
       summary: 'The receipt: did the phone play it?'
-      description: message_id may be 'latest'. wait=1..60 long-polls until the status is finished, skipped,
-        failed or missed, or the time is up. stored | coalescing | write_failed | detected | started |
-        finished | skipped | failed | missed | unconfirmed. A receipt records what the phone did (device
+      description: message_id may be 'latest'. Read `playback` (the legacy status combined with a paired
+        phone's phase), not `status`. wait=1..60 long-polls until `final` is true (waiting longer cannot
+        change `playback`), or the time is up. stored | coalescing | write_failed | detected | started
+        | finished | skipped | failed | missed | unconfirmed. A receipt records what the phone did (device
         playback); it is never proof that a person heard the message. A message with no beacon after EARSHOT_RELAY_RECEIPT_WAIT_MIN
         reads unconfirmed, which can still change if a beacon the phone parked while offline arrives.
       operationId: get_message_v1_messages__message_id__get
@@ -323,10 +324,10 @@ paths:
           type: integer
           maximum: 60
           minimum: 0
-          description: Seconds to long-poll for a terminal status
+          description: Seconds to long-poll until the receipt is final
           default: 0
           title: Wait
-        description: Seconds to long-poll for a terminal status
+        description: Seconds to long-poll until the receipt is final
       responses:
         '200':
           description: Successful Response

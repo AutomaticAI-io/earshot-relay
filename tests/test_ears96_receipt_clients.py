@@ -11,14 +11,15 @@ from .test_pairing import rig  # noqa: F401  (fixture)
 from starlette.testclient import TestClient
 
 from earshot_relay.api import create_app
-from .conftest import TOKEN
+from .conftest import BEACON_TOKEN, TOKEN
 
 
 # ---- relay API: additive playback and final ---------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("terminal,final", [("finished", True), ("failed", True), ("missed", True)])
-def test_api_receipt_and_list_carry_playback_for_a_paired_phone(rig, terminal, final):
+@pytest.mark.parametrize("terminal", ["finished", "failed", "missed"])
+def test_api_receipt_and_list_carry_playback_for_a_paired_phone(rig, terminal):
+    final = True
     msg = send(rig)
     phone = Phone(rig, msg["key"])
     phone.report("started")
@@ -37,6 +38,22 @@ def test_api_legacy_only_playback_equals_status(rig):
     msg = send(rig)
     raw = api_receipt(rig, msg["id"])
     assert raw["status"] == raw["playback"] == "stored" and raw["final"] is False
+
+
+def test_api_legacy_terminal_with_paired_phone_playing_is_not_final(rig):
+    """A legacy phone that missed it reads terminal in `status`, but the paired phone could still finish."""
+    msg = send(rig)
+    phone = Phone(rig, msg["key"])
+    with TestClient(create_app(rig.relay, mcp=False), base_url=rig.settings.public_url) as api:
+        beacon = {"channel": "phone", "key": msg["key"], "phase": "missed", "at": NEW,
+                  "last_modified": NEW, "device": "legacy-phone", "app_version": "0.1.20"}
+        assert api.post("/v1/beacons/" + BEACON_TOKEN, json=beacon).status_code == 200
+    phone.report("started")
+    raw = api_receipt(rig, msg["id"])
+    assert raw["status"] == "missed" and raw["final"] is False
+    phone.report("finished")
+    raw = api_receipt(rig, msg["id"])
+    assert raw["status"] == "missed" and raw["playback"] == "finished" and raw["final"] is True
 
 
 # ---- Hermes plugin -----------------------------------------------------------------------------------------------
@@ -108,6 +125,19 @@ def test_plugin_against_an_older_relay_uses_legacy_status(monkeypatch):
     _, ctx, _ = patched(monkeypatch, [paired_receipt("finished", new_fields=False)])
     out = ctx.commands["earshot"]["handler"]("test")
     assert "a phone paired with this relay reports by itself" in out, out
+
+
+def test_plugin_keeps_waiting_while_status_is_terminal_but_not_final(monkeypatch):
+    first = dict(paired_receipt("started"), status="missed", final=False)
+    _, ctx, fake = patched(monkeypatch, [first, first, paired_receipt("finished")])
+    res = json.loads(ctx.tools["earshot_say"]["handler"]({"text": "two phones", "wait_s": 30}))
+    assert res["status"] == "finished" and fake.calls == 3
+
+
+def test_plugin_older_relay_receipt_line_does_not_contradict_itself():
+    plugin = load_plugin()
+    line = plugin._receipt_line(paired_receipt("finished", new_fields=False))
+    assert line.startswith("receipt stored") and "finished" not in line
 
 
 def test_plugin_ignores_older_generation_paired_hops():
