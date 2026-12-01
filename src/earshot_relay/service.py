@@ -155,23 +155,80 @@ class RateLimiter:
                     w.refund(stamp)
 
 
+def _wake_waiter(fut: asyncio.Future) -> None:
+    if not fut.done():
+        fut.set_result(True)
+
+
 class KeyedLocks:
-    """One asyncio lock per key, dropped when nobody holds or waits on it."""
+    """One lock per key, dropped when nobody holds or waits on it.
+
+    The same key is contended from different event loops in different threads: tests drive
+    relay coroutines directly with asyncio.run on the main thread while a TestClient portal
+    thread runs the app's own loop and flush loop, and both flush and send the same
+    channels/tags. asyncio.Lock cannot be shared that way: a release from the holding loop
+    wakes the waiting loop's future with plain call_soon, which in default mode only appends
+    to that loop's ready queue without writing its self-pipe, so a select()-blocked waiter
+    never resumes (EARS-87: asyncio.run(flush_due()) hangs forever), and a contended
+    re-acquire then fails with "bound to a different event loop". So each key is a FIFO
+    queue of futures, each bound to its owner's running loop, and ownership transfers with
+    call_soon_threadsafe, which is legal from any thread and always wakes that loop.
+    """
 
     def __init__(self) -> None:
-        self._locks: dict[str, list] = {}
+        self._guard = threading.Lock()
+        self._locks: dict[str, deque[asyncio.Future]] = {}
 
     @asynccontextmanager
     async def hold(self, key: str) -> AsyncIterator[None]:
-        entry = self._locks.setdefault(key, [asyncio.Lock(), 0])
-        entry[1] += 1
+        fut = asyncio.get_running_loop().create_future()
+        with self._guard:
+            queue = self._locks.setdefault(key, deque())
+            queue.append(fut)
+            if len(queue) == 1:
+                fut.set_result(True)  # empty queue: this loop holds the key immediately
         try:
-            async with entry[0]:
-                yield
+            await fut  # queue[0] holds the key; wait until the previous holder wakes us
+        except BaseException:
+            with self._guard:
+                queue = self._locks.get(key)
+                if queue is not None and fut in queue:
+                    if queue[0] is fut and fut.done():
+                        # Woken as the holder but cancelled before resuming: pass the key on.
+                        self._release(key, queue)
+                    else:
+                        queue.remove(fut)
+                        if not queue:
+                            self._locks.pop(key, None)
+                # Otherwise a release already skipped this cancelled future and woken the
+                # next waiter; there is nothing more to clean up.
+            raise
+        try:
+            yield
         finally:
-            entry[1] -= 1
-            if entry[1] == 0:
-                self._locks.pop(key, None)
+            with self._guard:
+                queue = self._locks.get(key)
+                if queue is not None:
+                    self._release(key, queue)
+
+    def _release(self, key: str, queue: deque[asyncio.Future]) -> None:
+        """Give up the key (the caller holds the guard and is queue[0]): wake the next waiter."""
+        queue.popleft()  # drop ourselves
+        while queue:
+            head = queue[0]
+            if head.cancelled():
+                # Dead waiter whose task has not cleaned up yet; its cancellation handler
+                # will find it gone and do nothing.
+                queue.popleft()
+                continue
+            try:
+                head.get_loop().call_soon_threadsafe(_wake_waiter, head)
+            except RuntimeError:
+                # Its loop closed before the wakeup could be scheduled: it is gone.
+                queue.popleft()
+                continue
+            return
+        self._locks.pop(key, None)
 
 
 @dataclass(frozen=True)

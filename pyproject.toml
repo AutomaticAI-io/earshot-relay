@@ -41,6 +41,7 @@ earshot-relay = "earshot_relay.cli:main"
 [dependency-groups]
 dev = [
     "pytest>=8",
+    "pytest-timeout>=2",
     "moto[server]>=5",
     "pyyaml>=6",
 ]
@@ -56,3 +57,9 @@ packages = ["src/earshot_relay"]
 testpaths = ["tests"]
 addopts = "-ra"
 filterwarnings = ["ignore::DeprecationWarning:botocore.*"]
+# EARS-87: a cross-loop deadlock must fail the suite, never hang it. The thread method
+# dumps every stack and os._exit(1)s from a timer thread, which also fires when the test
+# thread is select()-blocked with no wakeup scheduled (the original hang signature).
+timeout = 300
+timeout_method = "thread"
+faulthandler_timeout = 120
