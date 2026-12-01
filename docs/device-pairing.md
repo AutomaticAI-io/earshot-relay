@@ -398,7 +398,10 @@ to set a beacon endpoint: it is dropped once a paired report exists, and when th
 channel has an enrolled (not revoked or disconnected) paired device that has
 not reported yet, it is the plain "no device has reported this message yet"
 channel hint. The relay cannot tell which offered channels the phone follows,
-so an offered channel counts.
+so an offered channel counts. Limit: the relay does not record the generation it
+wrote, so if a key were rewritten and only a phone holding the older generation
+had reported, that older generation would read as current. Keys are unique per
+message id, so this needs an overwritten or retried put.
 
 Events/progress/disconnect tombstones are retained in the protected control DB;
 ordinary message/beacon retention does not prune them or revive an identity.

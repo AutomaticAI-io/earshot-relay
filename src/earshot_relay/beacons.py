@@ -75,7 +75,9 @@ def paired_view(receipt: dict) -> dict | None:
     entries = [p for p in receipt.get("paired_reports") or [] if p.get("last_modified") and p.get("phase") in PHASE_ORDER]
     if not entries:
         return None
-    generation = max(p["last_modified"] for p in entries)
+    # Newest by instant, not by string; reports for one generation share its exact canonical string.
+    generation = max((p["last_modified"] for p in entries),
+                     key=lambda g: parse_rfc3339(g) or datetime.min.replace(tzinfo=timezone.utc))
     current = [p for p in entries if p["last_modified"] == generation]
     finals = [p["phase"] for p in current if p["phase"] in TERMINAL]
     if "finished" in finals:
@@ -99,7 +101,7 @@ def playback_status(receipt: dict) -> str:
     if view is None or status in ("finished", "write_failed", "coalescing"):
         return status
     phase = view["phase"]
-    if phase == "finished" or status not in PHASE_ORDER and status not in TERMINAL:
+    if phase == "finished" or (status not in PHASE_ORDER and status not in TERMINAL):  # legacy has no phase yet
         return phase
     rank = {**PHASE_ORDER, "skipped": 3}
     if rank[phase] != rank.get(status, 0):
