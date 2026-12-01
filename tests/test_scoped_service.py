@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tarfile
 import threading
+from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
@@ -710,6 +711,11 @@ def test_real_base_crash_gap_compat_retry_is_refused(tmp_path, rig, monkeypatch,
             other = client.post("/compat/ntfy/other", content="unrelated", headers={**auth,
                 "Idempotency-Key": "different-channel", "X-Earshot-Coalesce-Window-S": "60"})
             assert other.status_code == 200 and store.pending_count() == 3 and not writes
+        # Stop the real lifespan before advancing fixture time: otherwise its flush
+        # can consume rows before our manual flush and make the count assertion race.
+        # closing() closes the HTTP client without starting another lifespan worker;
+        # dedicated cross-loop tests exercise concurrent handoff deterministically.
+        with closing(TestClient(create_app(relay, mcp=False))) as client:
             # A window that has closed but has not flushed remains ambiguous.
             rig.clock.advance(61)
             assert client.post("/compat/ntfy/phone", content="retry", headers={**auth,
