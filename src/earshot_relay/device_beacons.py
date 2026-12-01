@@ -170,3 +170,18 @@ class DeviceBeacons(Pairing):
                     | {"authentication": VERSION} for data in (json.loads(row[0]) for row in rows)]
         except sqlite3.Error:
             raise ControlError("device receipts unavailable") from None
+
+    def channel_enrolled(self, channel):
+        """True when an enrolled, not revoked or disconnected, paired device was offered `channel` at pairing.
+
+        Used only to choose a receipt hint: the relay cannot know which offered channels the phone follows.
+        """
+        try:
+            with closing(self.control.connect()) as db:
+                self.control._live_contract(db)
+                rows = db.execute("SELECT transcript FROM pairing_devices WHERE revoked=0 "
+                                  "AND device NOT IN (SELECT device FROM pairing_revoked) "
+                                  "AND enrollment NOT IN (SELECT enrollment FROM device_beacon_disconnected)").fetchall()
+            return any(channel in {c["name"] for c in json.loads(row[0])["channels"]} for row in rows)
+        except (sqlite3.Error, ControlError, ValueError, KeyError, TypeError):
+            return False

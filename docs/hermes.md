@@ -62,6 +62,14 @@ allowlist `mcp:earshot/say` without weakening the server's trust tier.
 reported doing. **Stored is not played, and `finished` is device playback completion — not proof a person heard
 it, and not a locked-screen test.**
 
+Read `playback`, not `status`. `status` and `hops` come only from phones that post to the relay's shared beacon
+URL. A phone set up through protected pairing reports through its own signed route instead, so for that phone
+`status` stays `stored` while `paired_status` and `paired_reports` show `detected`, `started`, `finished`, `failed`
+or `missed`. `playback`, `summary` and `final` take both into account, and `wait_seconds` returns as soon as the
+paired phone reaches a final phase. Only the newest object generation of the message's key counts; reports for an
+older generation are left out (`older_paired_generations_ignored` says how many). `recent` shows `paired_status` and
+`playback` per message, and the CLI `receipt` prints a `paired:` and a `playback:` line.
+
 ## Path B — the opt-in final-reply hook
 
 [`examples/hermes/earshot-say.sh`](../examples/hermes/earshot-say.sh) speaks a slice of each final reply through

@@ -54,17 +54,76 @@ def in_window(value: object) -> bool:
 TERMINAL = ("finished", "skipped", "failed", "missed")
 
 
-def receipt_is_final(receipt: dict) -> bool:
-    """True when waiting longer cannot change the answer much.
+# When phones disagree on a final outcome, the order of preference (same as the legacy aggregate).
+FINAL_PREFERENCE = ("finished", "skipped", "failed", "missed")
 
-    `finished` outranks everything, so it is final at once. Any other terminal status is final only when every
-    device that has reported is terminal too: with two phones, one can report `missed` while the other is still
-    playing, and a moment later the message reads `finished`.
-    """
+
+def _legacy_is_final(receipt: dict) -> bool:
     status = receipt.get("status")
     if status in ("finished", "write_failed"):  # write_failed: nothing was stored, so no phone will ever report
         return True
     return status in TERMINAL and all(d.get("status") in TERMINAL for d in receipt.get("devices", []))
+
+
+def paired_view(receipt: dict) -> dict | None:
+    """The paired-phone (device-beacon.v1) view of a receipt, or None when no enrolled phone has reported it.
+
+    Only the newest object generation reported for the key counts: an entry for an overwritten key's older
+    generation is never shown as the current result (it is counted in `older_generations` instead). The view is
+    kept apart from the legacy aggregate `status`/`devices`/`hops`, which it never changes.
+    """
+    entries = [p for p in receipt.get("paired_reports") or [] if p.get("last_modified") and p.get("phase") in PHASE_ORDER]
+    if not entries:
+        return None
+    generation = max(p["last_modified"] for p in entries)
+    current = [p for p in entries if p["last_modified"] == generation]
+    finals = [p["phase"] for p in current if p["phase"] in TERMINAL]
+    if "finished" in finals:
+        phase = "finished"
+    elif finals and len(finals) == len(current):
+        phase = min(finals, key=FINAL_PREFERENCE.index)
+    else:
+        phase = max((p["phase"] for p in current if p["phase"] not in TERMINAL), key=PHASE_ORDER.__getitem__)
+    return {"generation": generation, "phase": phase, "final": phase == "finished" or len(finals) == len(current),
+            "reports": current, "older_generations": len(entries) - len(current)}
+
+
+def playback_status(receipt: dict) -> str:
+    """The best answer to "did a phone play it?", taking legacy beacons and paired reports into account.
+
+    `finished` from either side wins. Otherwise a paired phase is used when the legacy side has nothing to say
+    (stored/unconfirmed), or when it is further along. The legacy `status` field itself is never changed.
+    """
+    status = receipt.get("status")
+    view = paired_view(receipt)
+    if view is None or status in ("finished", "write_failed", "coalescing"):
+        return status
+    phase = view["phase"]
+    if phase == "finished" or status not in PHASE_ORDER and status not in TERMINAL:
+        return phase
+    rank = {**PHASE_ORDER, "skipped": 3}
+    if rank[phase] != rank.get(status, 0):
+        return phase if rank[phase] > rank.get(status, 0) else status
+    if phase in TERMINAL:  # both final: same preference as the legacy aggregate
+        return min((phase, status), key=FINAL_PREFERENCE.index)
+    return status
+
+
+def receipt_is_final(receipt: dict) -> bool:
+    """True when waiting longer cannot change the answer much.
+
+    `finished` outranks everything, so it is final at once, whether a legacy beacon or a paired phone reported
+    it. Any other terminal outcome is final only when every phone that has reported is terminal too: with two
+    phones, one can report `missed` while the other is still playing, and a moment later the message reads
+    `finished`. Paired reports count only for the key's newest generation (see `paired_view`).
+    """
+    view = paired_view(receipt)
+    if view is None:
+        return _legacy_is_final(receipt)
+    if receipt.get("status") in ("finished", "write_failed") or view["phase"] == "finished":
+        return True
+    legacy_settled = all(d.get("status") in TERMINAL for d in receipt.get("devices", []))
+    return view["final"] and legacy_settled
 
 
 def iso_ms(dt: datetime) -> str:

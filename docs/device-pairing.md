@@ -384,6 +384,22 @@ results: those existing shared-token semantics remain unchanged. Consumers must
 match the exact generation, never reinterpret old `paired_reports` as the
 current key's result. No new human-heard claim is implied.
 
+What an agent sees (EARS-94): the MCP `receipt` tool, `recent` and the CLI
+`receipt`/`ls` keep the legacy `status`/`hops` as they are and add the paired
+view beside them. They take the newest `last_modified` reported for the
+message's key as the current generation and show only that generation's
+entries (`paired_status`, `paired_reports`); older-generation entries are
+counted, never shown as the result. `playback`, `summary` and `final` combine the
+two sides: a paired `finished` is final at once, and a paired
+`failed`/`missed` is final once every paired and legacy phone that reported is
+terminal. `?wait=` and `wait_seconds` use the same rule, so they return as soon as
+the paired phone finishes. The receipt `hint` never tells a paired phone's owner
+to set a beacon endpoint: it is dropped once a paired report exists, and when the
+channel has an enrolled (not revoked or disconnected) paired device that has
+not reported yet, it is the plain "no device has reported this message yet"
+channel hint. The relay cannot tell which offered channels the phone follows,
+so an offered channel counts.
+
 Events/progress/disconnect tombstones are retained in the protected control DB;
 ordinary message/beacon retention does not prune them or revive an identity.
 Capacity planning and protected database backup are the operator's responsibility.

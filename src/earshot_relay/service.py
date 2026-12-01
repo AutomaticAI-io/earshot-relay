@@ -830,7 +830,25 @@ class Relay:
         receipt = derive_receipt(msg, beacons, now=self.clock(), wait_min=self.settings.receipt_wait_min,
                                  beacons_ever=ever, include_hops=include_hops)
         receipt["paired_reports"] = self.device_beacons.for_key(msg.channel, msg.key) if self.device_beacons else []
+        self._paired_hint(receipt, msg.channel, {})
         return receipt
+
+    def _paired_hint(self, receipt: dict, channel: str, enrolled: dict[str, bool]) -> None:
+        """Never send a paired phone's owner off to set a beacon endpoint (EARS-94).
+
+        A paired phone reports through device-beacon.v1, not the shared-token beacon URL. When it has reported this
+        message the legacy "no device has reported" hints are wrong, so they are dropped; when the channel only has
+        an enrolled paired device, the beacon-endpoint hint becomes the plain channel hint.
+        """
+        if not receipt.get("hint"):
+            return
+        if receipt.get("paired_reports"):
+            receipt["hint"] = None
+        elif receipt["hint"] == NO_BEACON_HINT and self.device_beacons:
+            if channel not in enrolled:
+                enrolled[channel] = self.device_beacons.channel_enrolled(channel)
+            if enrolled[channel]:
+                receipt["hint"] = channel_hint(channel)
 
     def _pending_receipt(self, p: PendingRow) -> dict:
         return {
@@ -943,8 +961,10 @@ class Relay:
         ever = self.store.any_beacon() if principal == OWNER else None
         items = [derive_receipt(r, beacons[r.key], now=now, wait_min=self.settings.receipt_wait_min, beacons_ever=ever,
                                 include_hops=False) for r in rows]
+        enrolled: dict[str, bool] = {}
         for row, item in zip(rows, items):
             item["paired_reports"] = self.device_beacons.for_key(row.channel, row.key) if self.device_beacons else []
+            self._paired_hint(item, row.channel, enrolled)
         if since:
             next_since = items[-1]["id"] if items else since
         else:

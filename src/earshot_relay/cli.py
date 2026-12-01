@@ -14,7 +14,7 @@ import sys
 import time
 
 from . import RECEIPT_WORDING, __version__
-from .beacons import receipt_is_final
+from .beacons import paired_view, playback_status, receipt_is_final
 from .config import ConfigError
 
 EXIT_OK, EXIT_ERROR, EXIT_NOT_PLAYED, EXIT_TIMEOUT = 0, 1, 3, 4
@@ -218,7 +218,17 @@ def format_receipt(r: dict) -> str:
         err = f"  error: {h['error']}" if h.get("error") else ""
         skew = f"  skew {h['clock_skew_ms']}ms" if h.get("clock_skew_ms") is not None else ""
         lines.append(f"  {h['phase']:<9} {h['at_server']}  {delta}  device {h['device']}{skew}{err}".rstrip())
+    view = paired_view(r)
+    if view:
+        lines.append(f"  paired phone reports (object generation {view['generation']}, phone clock):")
+        for p in view["reports"]:
+            lines.append(f"  {p['phase']:<9} {p['at']}  device {p['device']}  app {p['app_version']}")
+        if view["older_generations"]:
+            lines.append(f"  ({view['older_generations']} report(s) for an older generation of this key ignored)")
     lines.append(f"status: {r['status']}" + (f" at {r['status_at']}" if r.get("status_at") else ""))
+    if view:
+        lines.append(f"paired: {view['phase']}")
+        lines.append(f"playback: {playback_status(r)}")
     if r.get("hint"):
         lines.append(f"hint: {r['hint']}")
     lines.append("receipt = device playback, not proof a person heard it")
@@ -231,7 +241,7 @@ def cmd_receipt(args) -> int:
     print(json.dumps(r, indent=2) if args.json else format_receipt(r))
     if not args.wait:
         return EXIT_OK
-    if r["status"] == "finished":
+    if playback_status(r) == "finished":
         return EXIT_OK
     if receipt_is_final(r):
         return EXIT_NOT_PLAYED
@@ -246,7 +256,9 @@ def cmd_ls(args) -> int:
         return EXIT_OK
     for i in data["items"]:
         kind = i["type"] + ("/" + i["speech"] if i.get("speech") else "")
-        print(f"{i['created_at']}  {i['status']:<11} {kind:<13} {i['channel']:<10} {i['id']}")
+        view = paired_view(i)
+        paired = f"  paired {view['phase']}" if view else ""
+        print(f"{i['created_at']}  {i['status']:<11} {kind:<13} {i['channel']:<10} {i['id']}{paired}")
     if not data["items"]:
         print("# no messages yet", file=sys.stderr)
     return EXIT_OK

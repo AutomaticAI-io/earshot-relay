@@ -19,7 +19,7 @@ from mcp.types import CallToolResult, TextContent, ToolAnnotations
 
 from . import RECEIPT_WORDING, __version__
 from .auth import current_token
-from .beacons import receipt_is_final
+from .beacons import paired_view, playback_status, receipt_is_final
 from .keys import is_valid_channel
 
 
@@ -76,8 +76,11 @@ RECEIPT_DESCRIPTION = (
     "Did the phone play it? Returns the device-playback receipt of a message (id from say or alarm, or 'latest'): "
     "coalescing (held, not yet written), write_failed (the held message could not be written: nothing is stored, send it again), stored, detected, started, finished, skipped (the user skipped it), failed, missed (not played: it went stale, the "
     "bucket changed or audio was unavailable) or unconfirmed (no device report yet). wait_seconds (0-60) waits for a final status; "
-    "`final` says whether waiting longer could still change it. A finished receipt means the phone finished playing "
-    "it, not that a person heard it."
+    "`final` says whether waiting longer could still change it. `status` and `hops` come from phones that post to the "
+    "relay's shared beacon URL. A phone paired through protected pairing reports separately: its phase is in "
+    "`paired_status` and `paired_reports` (newest object generation only), and `playback`, `summary` and `final` take "
+    "both into account, so read `playback`, not `status`, to learn whether any phone played it. A finished receipt "
+    "means the phone finished playing it, not that a person heard it."
 )
 
 SUMMARIES = {
@@ -256,27 +259,46 @@ def build_mcp(backend: Backend, *, alarm_allowed: bool) -> MCPServer:
         """id: message id or 'latest'. wait_seconds: 0-60."""
         wait = max(0, min(60, int(wait_seconds)))
         r = await backend.receipt(id, wait)
-        return {
+        playback = playback_status(r)
+        view = paired_view(r)
+        summary = SUMMARIES.get(playback, playback)
+        if view is not None and playback == view["phase"] and playback != r["status"]:
+            summary += " Reported by a paired phone."
+        out = {
             "id": r["id"],
             "status": r["status"],
+            "playback": playback,
             "final": receipt_is_final(r),
-            "summary": SUMMARIES.get(r["status"], r["status"]),
+            "summary": summary,
             "channel": r["channel"],
             "created_at": r["created_at"],
             "status_at": r.get("status_at"),
             "hops": [{"phase": h["phase"], "device": h["device"], "at_server": h["at_server"],
                       "since_upload_ms": h["since_upload_ms"], "error": h["error"]} for h in r.get("hops", [])],
+            "paired_status": view["phase"] if view else None,
+            "paired_reports": [{"device": p["device"], "phase": p["phase"], "at": p["at"],
+                                "last_modified": p["last_modified"], "app_version": p["app_version"]}
+                               for p in (view["reports"] if view else [])],
             "hint": r.get("hint"),
             "note": RECEIPT_WORDING,
         }
+        if view and view["older_generations"]:
+            out["older_paired_generations_ignored"] = view["older_generations"]
+        return out
 
-    @mcp.tool(description="List recent messages sent through this relay with their playback status (newest first).",
+    @mcp.tool(description="List recent messages sent through this relay with their playback status (newest first). "
+                          "`playback` combines `status` (shared beacon URL) with `paired_status` (a paired phone).",
               annotations=ToolAnnotations(title="Recent messages", readOnlyHint=True, openWorldHint=False))
     async def recent(limit: int = 10, channel: str | None = None) -> dict[str, Any]:
         """limit: 1-50. channel: optional filter."""
         data = await backend.recent(max(1, min(50, int(limit))), channel)
-        return {"items": [{"id": i["id"], "type": i["type"], "channel": i["channel"], "created_at": i["created_at"],
-                           "status": i["status"]} for i in data["items"]], "note": RECEIPT_WORDING}
+        items = []
+        for i in data["items"]:
+            view = paired_view(i)
+            items.append({"id": i["id"], "type": i["type"], "channel": i["channel"], "created_at": i["created_at"],
+                          "status": i["status"], "paired_status": view["phase"] if view else None,
+                          "playback": playback_status(i)})
+        return {"items": items, "note": RECEIPT_WORDING}
 
     @mcp.tool(description="Relay status: sendable channels, speech modes, and the last beacon from each phone.",
               annotations=ToolAnnotations(title="Relay status", readOnlyHint=True, openWorldHint=False))

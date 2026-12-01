@@ -7,6 +7,12 @@ receipts describe device playback, never that a person heard anything.
 
 ### Added
 
+- Agents see a paired phone's playback (EARS-94). The MCP `receipt` tool adds `paired_status`, `paired_reports`
+  (the key's newest object generation only) and `playback`; `summary`, `final` and `wait_seconds` take the paired
+  phone into account. `recent` adds `paired_status` and `playback`, and the CLI `receipt`/`ls` print the paired
+  phase. The legacy `status`, `devices` and `hops` are unchanged. The receipt `hint` no longer tells a paired
+  phone's owner to set a beacon endpoint. See [docs/receipts.md](docs/receipts.md#mcp-receipt-tool).
+
 - `POST /v1/speaker-test/send` accepts an optional signed `channel`, so a paired phone's Send test sound lands on a
   channel the phone follows (EARS-93). The relay accepts it only if it is a transcript channel, not `alarm` or
   `replies`, and configured here; a retry of the same request must resolve to the same channel. Without it the legacy

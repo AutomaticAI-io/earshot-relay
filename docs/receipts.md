@@ -10,6 +10,8 @@ A receipt answers "what did the phone do with this message?" It records device p
 
 If no beacon URL is set in the app, sending still works. You just never get past `stored`, and the receipt says why.
 
+**Paired phones** (an Earshot Beta listener enrolled through `pairing.v1`) report playback through an authenticated `device-beacon.v1` route, not the beacon URL. Those reports appear as `paired_reports` on every receipt read. They are kept apart from the shared-token beacons and never change the legacy `status`, `devices`, `hops` or watchdog. Agents read them through the MCP `receipt` tool, `recent` and the CLI (see [MCP receipt tool](#mcp-receipt-tool)). The "set the phone's beacon endpoint" hint never appears for a paired phone: it is dropped once a paired report exists, and becomes the plain channel hint while a paired device enrolled on the channel has not reported yet.
+
 ## Set it up
 
 1. Choose a beacon token: `earshot-relay token`. Set `EARSHOT_RELAY_BEACON_TOKEN` (it must differ from the API token) and `EARSHOT_RELAY_PUBLIC_URL`.
@@ -36,11 +38,24 @@ The token is part of the URL, so it lives in the phone's settings and in your pr
 
 With several phones, the status is the furthest any device got. If devices end in different final states, the order of preference is `finished`, `skipped`, `failed`, `missed`. `devices[]` shows each phone.
 
-`?wait=N` (and `earshot-relay receipt --wait`) stops early only when waiting longer cannot change the answer: at once on `finished`, and on `skipped`, `failed` or `missed` only when every device that has reported is in a final state. With two phones, one can report `missed` while the other is still playing; the wait keeps going, and a moment later the message reads `finished`. The CLI exits 3 only for a final not-played status; a status that could still change at the deadline exits 4.
+`?wait=N` (and `earshot-relay receipt --wait`) stops early only when waiting longer cannot change the answer: at once on `finished`, and on `skipped`, `failed` or `missed` only when every device that has reported is in a final state. With two phones, one can report `missed` while the other is still playing; the wait keeps going, and a moment later the message reads `finished`. The CLI exits 3 only for a final not-played status; a status that could still change at the deadline exits 4. A paired phone's report counts too: the wait stops at once on a paired `finished`, and on a paired `failed` or `missed` once every phone that has reported, paired or legacy, is final. The CLI exits 0 when either side reports `finished`.
 
 ## Receipt fields
 
-`GET /v1/messages/{id}` returns `id`, `type`, `speech`, `channel`, `key`, `created_at`, `status`, `status_at`, `object_last_modified`, `devices`, `hint` and `hops`. Each hop has `phase`, `device`, `at` (the phone's clock), `at_server` (moved onto the S3 server clock: the bucket's clock, the same one `LastModified` uses), `received_at` (the relay's clock when the beacon arrived), `clock_skew_ms`, `since_upload_ms` and `error` (null unless the phone sent one). The app version is on each entry of `devices[]`, not on hops.
+`GET /v1/messages/{id}` returns `id`, `type`, `speech`, `channel`, `key`, `created_at`, `status`, `status_at`, `object_last_modified`, `devices`, `hint`, `hops` and `paired_reports` (empty when no enrolled phone has reported the key). Each hop has `phase`, `device`, `at` (the phone's clock), `at_server` (moved onto the S3 server clock: the bucket's clock, the same one `LastModified` uses), `received_at` (the relay's clock when the beacon arrived), `clock_skew_ms`, `since_upload_ms` and `error` (null unless the phone sent one). The app version is on each entry of `devices[]`, not on hops.
+
+`paired_reports` lists one entry per enrolled phone and object generation that has reported the key, as `{authentication, device, channel, key, last_modified, phase, at, app_version}` (`at` is the phone's clock). `last_modified` is the exact generation the phone listed: a report for an overwritten key's older generation never advances the newer one, and readers must match the generation rather than treat an old entry as the current result. These entries never feed the legacy `status`, `devices`, `hops`, watchdog or one-shot test results, and they make no human-heard claim.
+
+## MCP receipt tool
+
+The MCP `receipt` tool keeps the legacy `status` and `hops` as they are and adds the paired view beside them:
+
+- `paired_status`: the paired phase for the key's newest generation (`null` when no paired phone has reported it).
+- `paired_reports`: that generation's entries (`device`, `phase`, `at`, `last_modified`, `app_version`). When older generations were reported too, `older_paired_generations_ignored` gives their count.
+- `playback`: the best answer from both sides. `finished` from either side wins; otherwise the further-along phase.
+- `summary` and `final` follow `playback`. A summary that comes from the paired phone ends with "Reported by a paired phone."
+
+`recent` adds `paired_status` and `playback` to each item. The CLI `earshot-relay receipt <id>` prints the paired reports for the current generation, then `status:` (legacy), `paired:` and `playback:` lines; `earshot-relay ls` appends `paired <phase>` to a message a paired phone reported.
 
 Clock skew: the app sends `clock_skew_ms` (phone clock minus the S3 server clock, from the listing's `Date` header) when it knows it, and the relay computes `at_server = at - clock_skew_ms`. `since_upload_ms` is the time from the object's `LastModified` (as the phone saw it) to that hop, both on the server clock. Treat it as a rough figure.
 
