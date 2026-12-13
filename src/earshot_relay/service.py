@@ -510,16 +510,39 @@ class Relay:
             finally:
                 db.close()
 
+        loop = asyncio.get_running_loop()
+        written = loop.create_future()
+
+        def acknowledge():
+            if not written.done():
+                written.set_result(None)
+
+        def put_and_schedule():
+            put_guarded()
+            loop.call_soon_threadsafe(acknowledge)
+            if self.wake_sender is not None:
+                try:
+                    self.wake_sender.schedule(channel)
+                except Exception:
+                    pass
+
+        task = asyncio.create_task(run_in_threadpool(put_and_schedule))
+
+        def finish(completed):
+            if completed.cancelled():
+                if not written.done():
+                    written.cancel()
+                return
+            exc = completed.exception()
+            if exc is not None and not written.done():
+                written.set_exception(exc)
+
+        task.add_done_callback(finish)
         try:
-            await run_in_threadpool(put_guarded)
+            await written
         except StorageError as exc:
             raise ApiError(502, "storage_error", f"PutObject failed: {exc.code}: {exc.hint}") from None
         self.last_write_ok_at = iso_ms(self.clock())
-        if self.wake_sender is not None:
-            try:
-                self.wake_sender.schedule(channel)
-            except Exception:
-                pass
 
     @asynccontextmanager
     async def idempotency(self, header: str | None, *, principal: Principal = OWNER) -> AsyncIterator[Idempotency]:

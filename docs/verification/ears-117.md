@@ -1,20 +1,11 @@
 # EARS-117 local candidate verification
 
-> **UNFINISHED LIFECYCLE DRAFT — NOT A REVIEW CANDIDATE.** Independent re-review
-> of `0f894865` found optional dispatcher startup failure, fork-child dispatcher
-> inheritance, and dead-dispatcher recovery defects. The partial lifecycle draft
-> in this checkpoint is not wired into the post-commit scheduling path. Its
-> guarded wake suite exited 1: 4 failed, 8 passed; wake delivery is broken.
-> Do not merge or deploy it. The last reviewable (but rejected) implementation
-> is `0f89486531a294675af68294d3f67b30a88deec7`.
->
-> The remaining problem is to bootstrap/recover a process-local dispatcher
-> without invoking thread startup or any potentially blocking executor submission
-> on the asyncio request path, while keeping startup failures optional and making
-> later successful writes trigger recovery. The partial `prepare` approach is
-> not connected: running it synchronously before `writer.put` would itself make
-> normal writes wait on optional wake startup and is not an acceptable repair.
-> No lifecycle positives or final-candidate checks have been run for this draft.
+> **REVIEW CANDIDATE; NOT LANDED.** Lifecycle recovery now runs after the
+> committed write has been acknowledged, on the already bounded PUT worker.
+> Dispatcher/pipe boot failures are optional, fork children reset inherited
+> dispatcher and resolver state, and later submissions recover a dead dispatcher.
+> A stalled startup cannot delay the committed response. Independent review of
+> this revised candidate remains required before any merge or deployment.
 
 Fixture-only; no Android, distributor, deployed service, real outbound push,
 playback or listening claim is made. The test runner uses private HOME, cache and
@@ -32,9 +23,11 @@ worker-start failure (P2). Both findings were reproduced by the independent
 reviewer using real `Relay._put` calls and a fake writer.
 
 The repair moves worker startup and its lock to an event-triggered process-wide
-dispatcher. Submissions use bounded deques and a nonblocking pipe, never starting
-threads, waiting on the sender lock or doing database/network work in `_put`.
-A new submission signals startup even when the channel queue is saturated.
+dispatcher. After a successful PUT, the bounded PUT worker signals completion to
+the event loop before attempting wake scheduling; the response never waits for
+thread startup, sender lock, database or network work. Submissions use bounded
+deques and a nonblocking pipe. A new submission signals startup even when the
+channel queue is saturated.
 `test_real_put_returns_while_scheduler_lock_held`,
 `test_real_puts_return_while_worker_start_stalled`, and
 `test_full_queue_recovers_after_transient_worker_start_failure` exercise real
@@ -72,8 +65,18 @@ the new exact candidate is still required.
 
 ## Actual checks and limits
 
-- Focused wake suite: **12 passed** under the network/process guard.
-- Combined wake, device-beacon, pairing and scoped-service run: **334 passed,
+- Current focused wake suite: **17 passed**, including fork, boot thread/pipe
+  failures with recovery, dead-dispatcher read failure recovery and stalled
+  dispatcher startup through real registered `_put` calls. Python emitted five
+  warnings for controlled `fork()` of a multithreaded process; children are
+  timeout-bounded and inherit the same process/network guard.
+- Independent reviewer's unmodified lifecycle and original repair probes run
+  against a scratch copy of this candidate: **5 passed**, with three fork warnings.
+- Current combined wake, device-beacon and pairing run: **312 passed, 1 failed**
+  (exit 1). The failing beacon generation fixture is the known clock-sensitive
+  base failure described below. The following 334/1/2 results are historical, not
+  a current complete rerun.
+- Previous combined wake, device-beacon, pairing and scoped-service run: **334 passed,
   1 failed, 2 errors** (exit 1). The failing pre-existing
   `test_replacement_generation_separate_from_old_and_legacy_receipts` also failed
   on frozen base `fe553978f3931bf06ca0cf7515bd4fed3f99e1c1`: its fixed November

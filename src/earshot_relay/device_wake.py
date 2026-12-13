@@ -251,11 +251,10 @@ class WakeDispatcher:
 _DISPATCHER = None
 _DISPATCHER_LOCK = threading.Lock()
 _RECOVERY_TOKEN = deque([True])
-_PID = os.getpid()
 
 
 def _after_fork():
-    global _DISPATCHER, _DISPATCHER_LOCK, _RECOVERY_TOKEN, _PID, _RESOLVER
+    global _DISPATCHER, _DISPATCHER_LOCK, _RECOVERY_TOKEN, _RESOLVER
     old = _DISPATCHER
     if old is not None:
         for fd in (old.read_fd, old.write_fd):
@@ -267,7 +266,6 @@ def _after_fork():
     _DISPATCHER_LOCK = threading.Lock()
     _RECOVERY_TOKEN = deque([True])
     _RESOLVER = BoundedResolver()
-    _PID = os.getpid()
 
 
 if hasattr(os, "register_at_fork"):
@@ -315,19 +313,21 @@ class WakeSender:
         self.worker = None
         self.counter = 0
 
-    def prepare(self):
-        # Called before the provider operation on its already-existing worker.
-        # Once startup succeeds or fails, the subsequent PUT remains independent.
-        if _DISPATCHER is None or not _DISPATCHER.worker.is_alive():
-            _schedule_recovery(self)
-
     def schedule(self, channel):
-        # deque append is atomic in CPython; maxlen drops the oldest signal on overflow.
-        # No locks, thread startup, database I/O or blocking pipe writes on the caller.
+        # Called only after the write has been acknowledged to the event loop.
+        # Recovery may start a thread or wait for a lock, so it stays on the
+        # already bounded PUT worker, never on the event loop.
         self.queue.append(channel)
         dispatcher = _DISPATCHER
-        if dispatcher is not None and dispatcher.worker.is_alive():
-            dispatcher.notify(self)
+        if dispatcher is None or not dispatcher.worker.is_alive():
+            _schedule_recovery(self)
+        else:
+            try:
+                dispatcher.notify(self)
+            except OSError:
+                # A concurrent recovery can close the old pipe. A later write
+                # retries; hints are best effort.
+                pass
 
     def _start_worker(self):
         with self.lock:

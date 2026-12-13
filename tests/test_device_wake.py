@@ -301,3 +301,140 @@ def test_invalid_endpoints_and_wire_payload(monkeypatch):
     send_https("https://push.example.test/secret", 7)
     from earshot_relay.pairing import canonical
     assert canonical({"v": 1, "w": 7}) == b'{"v":1,"w":7}'
+
+
+def child_result(operation, timeout=8):
+    import os
+    import select
+    import signal
+    read_fd, write_fd = os.pipe()
+    pid = os.fork()
+    if pid == 0:
+        os.close(read_fd)
+        try:
+            os.write(write_fd, operation().encode())
+        except BaseException as exc:
+            os.write(write_fd, (type(exc).__name__ + ": " + str(exc)).encode())
+        finally:
+            os.close(write_fd)
+            os._exit(0)
+    os.close(write_fd)
+    try:
+        ready, _, _ = select.select([read_fd], [], [], timeout)
+        if not ready:
+            os.kill(pid, signal.SIGKILL)
+            raise AssertionError("fixture child timed out")
+        return os.read(read_fd, 4096).decode()
+    finally:
+        os.close(read_fd)
+        os.waitpid(pid, 0)
+
+
+def test_forked_relay_recovers_dispatcher(rig, device):
+    from earshot_relay.service import Relay
+    key, data = device
+    assert post(rig, signed(data, key)).status_code == 200
+    delivered = threading.Event()
+    rig.relay.wake_sender.transport = lambda *args: delivered.set()
+    asyncio.run(rig.relay._put("phone/parent.say", b"x", "text/plain"))
+    assert delivered.wait(3)
+    def child():
+        relay = Relay(rig.settings, rig.store, rig.writer)
+        sent = threading.Event()
+        relay.wake_sender.transport = lambda *args: sent.set()
+        asyncio.run(relay._put("phone/child.say", b"x", "text/plain"))
+        return "delivered" if sent.wait(3) else "missing"
+    assert child_result(child) == "delivered"
+
+
+@pytest.mark.parametrize("fault", ["thread", "pipe"])
+def test_optional_boot_and_later_recovery(rig, device, fault):
+    key, data = device
+    assert post(rig, signed(data, key)).status_code == 200
+    def child():
+        import os
+        from earshot_relay.service import Relay
+        real_start, real_pipe = threading.Thread.start, os.pipe2
+        attempted = threading.Event()
+        def fail_start(thread):
+            if thread.name == "earshot-wake-dispatch":
+                attempted.set()
+                raise RuntimeError("injected dispatcher failure")
+            return real_start(thread)
+        def fail_pipe(*args):
+            attempted.set()
+            raise OSError("injected pipe failure")
+        if fault == "thread":
+            threading.Thread.start = fail_start
+        else:
+            os.pipe2 = fail_pipe
+        relay = Relay(rig.settings, rig.store, rig.writer)
+        sent = threading.Event()
+        relay.wake_sender.transport = lambda *args: sent.set()
+        asyncio.run(relay._put("phone/fault.say", b"x", "text/plain"))
+        if not attempted.wait(3):
+            return "fault not triggered"
+        threading.Thread.start, os.pipe2 = real_start, real_pipe
+        asyncio.run(relay._put("phone/retry.say", b"x", "text/plain"))
+        return "delivered" if sent.wait(3) else "missing"
+    assert child_result(child) == "delivered"
+
+
+def test_dead_dispatcher_recovers_after_read_failure(rig, device):
+    key, data = device
+    assert post(rig, signed(data, key)).status_code == 200
+    def child():
+        import os
+        from earshot_relay import device_wake
+        from earshot_relay.service import Relay
+        real_read = os.read
+        failed = threading.Event()
+        def fail_read(fd, count):
+            if threading.current_thread().name == "earshot-wake-dispatch":
+                failed.set()
+                raise OSError("injected read failure")
+            return real_read(fd, count)
+        threading.excepthook = lambda args: None
+        os.read = fail_read
+        relay = Relay(rig.settings, rig.store, rig.writer)
+        sent = threading.Event()
+        relay.wake_sender.transport = lambda *args: sent.set()
+        asyncio.run(relay._put("phone/first.say", b"x", "text/plain"))
+        if not failed.wait(3):
+            return "read fault not triggered"
+        device_wake._DISPATCHER.worker.join(3)
+        if device_wake._DISPATCHER.worker.is_alive():
+            return "dispatcher did not stop"
+        os.read = real_read
+        asyncio.run(relay._put("phone/retry.say", b"x", "text/plain"))
+        return "delivered" if sent.wait(3) else "missing"
+    assert child_result(child) == "delivered"
+
+
+def test_dispatcher_start_stall_never_delays_real_puts(rig, device):
+    key, data = device
+    assert post(rig, signed(data, key)).status_code == 200
+    def child():
+        from earshot_relay.service import Relay
+        relay = Relay(rig.settings, rig.store, rig.writer)
+        entered, release, sent = threading.Event(), threading.Event(), threading.Event()
+        relay.wake_sender.transport = lambda *args: sent.set()
+        original = threading.Thread.start
+        def stall(thread):
+            if thread.name == "earshot-wake-dispatch":
+                entered.set()
+                if not release.wait(4):
+                    raise RuntimeError("fixture timeout")
+            return original(thread)
+        threading.Thread.start = stall
+        async def run():
+            try:
+                await asyncio.wait_for(relay._put("phone/first.say", b"x", "text/plain"), 2)
+                assert await asyncio.to_thread(entered.wait, 2)
+                await asyncio.wait_for(relay._put("phone/second.say", b"x", "text/plain"), 2)
+            finally:
+                release.set()
+            assert await asyncio.to_thread(sent.wait, 3)
+        asyncio.run(run())
+        return "ok"
+    assert child_result(child) == "ok"
