@@ -74,7 +74,7 @@ Retrying a send? Pass an `Idempotency-Key` header (CLI: `--idempotency-key`): th
 
 The full contract is [openapi.yaml](openapi.yaml); a readable version is [docs/api.md](docs/api.md).
 
-Protected scoped-speaker enrollment is documented in [docs/device-pairing.md](docs/device-pairing.md): an owner-approved, key-bound five-minute exchange consuming an already provisioned reader handoff. This is a local relay candidate, not a released Android setup flow.
+Protected scoped-speaker enrollment is documented in [docs/device-pairing.md](docs/device-pairing.md): an owner-approved, key-bound five-minute exchange consuming an already provisioned reader handoff. This is a local relay candidate, not a released Android setup flow. Enrolled devices can optionally register best-effort [wake hints](docs/device-wake.md); these do not prove delivery or playback.
 
 Optional [nearby relay candidates](docs/nearby-relays.md) use the additive
 `earshot-relay advertise --enable` adapter and the `discovery` extra. It publishes

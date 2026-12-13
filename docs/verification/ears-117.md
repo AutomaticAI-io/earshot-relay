@@ -1,64 +1,62 @@
-# EARS-117 implementation checkpoint — not a delivery
+# EARS-117 local candidate verification
 
-Status: **not implemented, not ready for review or integration**. This document is a
-handoff of source inspection, not evidence that any acceptance criterion passed.
-No wake API, persistence, sender, tests, or OpenAPI changes are present at this
-checkpoint. The existing relay behavior is unchanged.
+These results are fixture-only; no Android, distributor, deployed service, real
+outbound push, playback or listening claim is made. The controlled runner uses
+private HOME/cache/storage, synthetic credentials, metadata disabled, denies
+child processes and external DNS/connections, and permits only loopback ports
+bound by its own process. The transport in wake delivery tests is an injected
+recording fake. Tests use the existing dependency environment without modifying
+it.
 
-Base inspected: `fe553978f3931bf06ca0cf7515bd4fed3f99e1c1`.
+## Acceptance mapping
 
-## Existing seams
+1. `test_registration_auth_replacement_removal_and_stale_replay` exercises the
+   real protected ASGI route, signed registration/update, forged keys and stale
+   replay. `test_two_enrollments_cannot_mutate_each_other` enrolls two genuine
+   fixture keys and crosses them.
+2. `test_cleanup_blocks_queued_old_registration` covers revoke and protected
+   disconnect, durable endpoint/subscription clearing and re-registration refusal;
+   `test_sender_rechecks_replaced_registration` pauses between selection and
+   recheck and replaces the endpoint. The explicit deletion and old sequence are
+   checked by the registration test. The small gap after final recheck cannot
+   retract a packet already being initiated; see the public contract.
+3. `test_async_postcommit_filter_coalesce_and_failure` covers owner writes,
+   filtering, burst coalescing and writer failure; `test_scoped_commit_failure_never_schedules`
+   injects a real control-connection commit failure after the writer and checks
+   no schedule, then checks a successful scoped write schedules.
+4. The async test measures completion before the 500ms sender window and injects
+   a failing transport; the committed write completes and no sender exception
+   propagates.
+5. `test_invalid_endpoints_and_wire_payload` checks exact canonical payload and
+   rejects private DNS before a socket is opened. The sender supplies only the
+   counter and endpoint to its transport; no content, channel or key is passed.
+6. All the above use disposable control SQLite, fake writer, in-process ASGI and
+   a recording transport; the existing fixture starts only a process-owned Moto
+   loopback endpoint.
 
-- `device_beacon_api.py` enforces the configured direct HTTPS origin, workspace,
-  capped closed JSON, generic refusal, and enrolled Ed25519 proof. The bearer
-  exemption in `api.py` is path-specific; a new route must be added explicitly.
-- `device_beacons.py` checks the full transcript binding, signature, revocation,
-  and disconnection. Its existing proof domain and schema are receipt-specific;
-  a wake route needs its own signed domain and closed schema, not a forged receipt.
-- `Pairing.transaction()` in `pairing.py` serializes protected state against the
-  owner revoke operation. Disconnect records a durable enrollment tombstone in
-  `device_beacon_disconnected`. Wake cleanup must cover both entry points and
-  existing databases without silently permitting disconnected enrollments.
-- `Relay._put` calls `writer.put` under a control transaction for scoped callers;
-  its `db.commit()` occurs before the worker returns. An enqueue after that
-  return must not run on write or commit failure and must never change the write
-  outcome if enqueue fails. Owner and scoped writes both need the same hook.
-- `Pairing.test` separately calls `writer.put` inside its own transaction. Its
-  intended wake behavior needs a deliberate contract decision and verification;
-  don't assume an `_put` hook covers it.
+## Actual checks
 
-## Safety and proof still required
+- `tests/test_device_wake.py`: 9 passed under the network/process guard.
+- Guarded combined wake, beacon and pairing run before the last three wake tests:
+  301 passed, 1 failed. The failing existing
+  `test_replacement_generation_separate_from_old_and_legacy_receipts` fails
+  identically against frozen base `fe553978f3931bf06ca0cf7515bd4fed3f99e1c1`;
+  its fixed November fixture message is absent after application lifecycle
+  pruning on the current December clock. The baseline reproduction exited 1;
+  it is not a green suite.
+- `scripts/gen_openapi.py` and `--check`: both exited 0 under network/process
+  denial after regeneration.
+- Docker smoke and provider tests were not run: Docker smoke builds/runs
+  containers with host networking and provider tests are opt-in; neither was
+  adapted into a verified no-live-fallback fixture for this candidate.
 
-Implement and test a closed key-bound API for existing enrolled devices, optional
-registration at pairing, explicit per-enrollment deletion, revoke and disconnect
-cleanup, live-bound transactional reauthorization, public-channel filtering, and
-missing-list versus empty-list semantics. Do not leak bearer-secret destinations
-through responses, logs, redirects, or exceptions. Define replay/replacement
-semantics and test crossed device keys and in-flight revocation/cleanup/replacement.
+## Review boundaries
 
-The network sender must resolve and pin safe public addresses for each connection,
-reject mixed/unsafe results and redirects, preserve TLS hostname verification,
-ignore proxy environment, use bounded queue, threads and timeouts, and ensure
-DNS rebinding cannot bypass the destination check. Do not test a live distributor.
-A 500 ms per-device coalescing window must use bounded event-triggered work, not a
-recurring scheduler. The exact payload is `{"v":1,"w":<counter>}`; hints are not
-message delivery or playback proof. Establish what cleanup guarantees for an
-already-started send and prove the chosen synchronization under concurrent revoke,
-replacement and multiple processes rather than assuming an in-memory cancellation
-is sufficient.
-
-All six acceptance criteria remain **unverified**. Required checks include actual
-protected API proof and ownership, cleanup/races, public-channel filtering,
-writer failure and scoped-commit failure, nonblocking/failing sender isolation,
-payload privacy/coalescing/bounds, and fixture-only execution without real outbound
-connections. Generate and verify `openapi.yaml`, document the wire contract for
-consumers, and run the relevant suite with private HOME/storage and an inspected
-network guard. No Android or production-service proof is implied.
-
-## Baseline observation
-
-A clean-environment, network-denied invocation of `scripts/gen_openapi.py --check`
-against the unchanged base exited 0 using the existing read-only dependency
-interpreter. The first harness attempt exited 1 because its subprocess sentinel
-was not subscriptable; the corrected sentinel subclasses `subprocess.Popen`. This
-is a baseline check only, not a test of EARS-117.
+Endpoint checking rejects malformed URLs and non-global DNS answers; sender pins
+the checked address, avoids HTTP proxies and redirects, validates TLS hostname,
+and bounds socket operations and DNS waits. A stuck underlying DNS resolver
+occupies the sole bounded resolver thread and can drop later hints. No real distributor or DNS transport was contacted in tests. Coalescing
+is process-local, and already-started sends can race cleanup. Review race timing,
+multihost address handling, TLS/proxy guarantees, replay recovery, queue pressure,
+public-channel semantics, generated API schema and the exact candidate before any
+landing.

@@ -431,6 +431,12 @@ class Relay:
                 pass
             else:
                 self.device_beacons = DeviceBeacons(self.control, initialize=True)
+        self.device_wake = None
+        self.wake_sender = None
+        if self.device_beacons:
+            from .device_wake import WakeRegistry, WakeSender
+            self.device_wake = WakeRegistry(self.control, initialize=True)
+            self.wake_sender = WakeSender(self.device_wake)
         self.store = store
         self.writer = writer
         self.tts = tts
@@ -509,6 +515,11 @@ class Relay:
         except StorageError as exc:
             raise ApiError(502, "storage_error", f"PutObject failed: {exc.code}: {exc.hint}") from None
         self.last_write_ok_at = iso_ms(self.clock())
+        if self.wake_sender is not None:
+            try:
+                self.wake_sender.schedule(channel)
+            except Exception:
+                pass
 
     @asynccontextmanager
     async def idempotency(self, header: str | None, *, principal: Principal = OWNER) -> AsyncIterator[Idempotency]:

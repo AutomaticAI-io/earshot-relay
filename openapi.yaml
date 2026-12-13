@@ -961,6 +961,109 @@ paths:
           description: device_beacon_conflict; identity reuse or non-monotonic progress.
         '413':
           description: too_large; body exceeds 8192 bytes, declared or streamed.
+  /v1/device-wake:
+    post:
+      tags:
+      - pairing
+      summary: Register
+      description: Enrolled-key proof only; direct configured HTTPS origin. See docs/device-wake.md for
+        signing and replay rules.
+      operationId: register_v1_device_wake_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              properties:
+                device:
+                  type: string
+                  pattern: ^[a-z0-9][a-z0-9_-]{0,63}$
+                enrollment:
+                  type: string
+                  pattern: ^[A-Za-z0-9_-]{43}$
+                fingerprint:
+                  type: string
+                  pattern: ^(?:[0-9a-f]{4}-){7}[0-9a-f]{4}$
+                route:
+                  type: string
+                  maxLength: 2048
+                  minLength: 1
+                  pattern: ^[ -~]+$
+                signature:
+                  type: string
+                  pattern: ^[A-Za-z0-9_-]{86}$
+                version:
+                  type: string
+                  const: device-wake.v1
+                workspace:
+                  properties:
+                    id:
+                      type: string
+                      maxLength: 512
+                      minLength: 1
+                      pattern: ^[ -~]+$
+                    endpoint:
+                      type: string
+                      maxLength: 512
+                      minLength: 1
+                      pattern: ^[ -~]+$
+                    bucket:
+                      type: string
+                      maxLength: 512
+                      minLength: 1
+                      pattern: ^[ -~]+$
+                    region:
+                      type: string
+                      maxLength: 512
+                      minLength: 1
+                      pattern: ^[ -~]+$
+                  additionalProperties: false
+                  type: object
+                  required:
+                  - id
+                  - endpoint
+                  - bucket
+                  - region
+                endpoint:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 2048
+                  description: HTTPS push URL or null to remove.
+                sequence:
+                  type: integer
+                  maximum: 9.223372036854776e+18
+                  minimum: 1.0
+                channels:
+                  items:
+                    type: string
+                    pattern: ^[a-z0-9][a-z0-9_-]{0,31}$
+                  type: array
+                  maxItems: 128
+                  uniqueItems: true
+                  description: Omitted means all public writes; empty means none.
+              additionalProperties: false
+              type: object
+              required:
+              - device
+              - endpoint
+              - enrollment
+              - fingerprint
+              - route
+              - sequence
+              - signature
+              - version
+              - workspace
+        required: true
+      responses:
+        '200':
+          description: Registration committed; not proof of hint delivery.
+          content:
+            application/json:
+              schema: {}
+        '403':
+          description: Wake request refused.
+        '413':
+          description: Body exceeds 8192 bytes.
   /v1/beacons/{beacon_token}:
     post:
       tags:

@@ -157,6 +157,8 @@ class DeviceBeacons(Pairing):
         with self.transaction() as db:
             self._authorize(db, data, disconnect=True)
             db.execute("INSERT OR IGNORE INTO device_beacon_disconnected VALUES(?)", (data["enrollment"],))
+            if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='device_wake'").fetchone():
+                db.execute("UPDATE device_wake SET endpoint=NULL,channels=NULL WHERE enrollment=?", (data["enrollment"],))
         return {"version": VERSION, "device": data["device"], "disconnected": True}
 
     def for_key(self, channel, key):

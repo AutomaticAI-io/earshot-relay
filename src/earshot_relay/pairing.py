@@ -330,6 +330,9 @@ class Pairing:
         with self.transaction() as db:
             db.execute("INSERT OR IGNORE INTO pairing_revoked VALUES(?)", (device,))
             db.execute("UPDATE pairing_devices SET revoked=1 WHERE device=?", (device,))
+            if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='device_wake'").fetchone():
+                db.execute("UPDATE device_wake SET endpoint=NULL,channels=NULL WHERE enrollment IN "
+                           "(SELECT enrollment FROM pairing_devices WHERE device=?)", (device,))
             rows = db.execute("SELECT ref,base FROM pairing_sessions").fetchall()
             for row in rows:
                 if json.loads(row["base"])["device"] == device:

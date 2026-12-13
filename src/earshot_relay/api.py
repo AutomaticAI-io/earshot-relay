@@ -393,7 +393,7 @@ class BearerAuth:
         if path == "/healthz" or BEACON_PATH_RE.match(path) or path in {
             "/v1/pairing/challenge", "/v1/pairing/claim", "/v1/pairing/redeem",
             "/v1/speaker-test/send", "/v1/speaker-test/result", "/v1/speaker-test/report",
-            "/v1/device-beacons", "/v1/device-beacons/disconnect",
+            "/v1/device-beacons", "/v1/device-beacons/disconnect", "/v1/device-wake",
         }:
             return await self.app(scope, receive, send)
         if any(path == p or path.startswith(p + "/") for p in self.exempt_prefixes):
@@ -931,6 +931,8 @@ def create_app(relay: Relay, *, serve_beacons: bool | None = None, mcp: bool = T
     install_pairing(app, relay)
     from .device_beacon_api import install as install_device_beacons
     install_device_beacons(app, relay)
+    from .device_wake_api import install as install_device_wake
+    install_device_wake(app, relay)
     if serve_beacons:
         _beacon_route(app, relay)
     compat.install(app, relay, compat_protocols, root=False)
