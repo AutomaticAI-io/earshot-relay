@@ -44,11 +44,14 @@ packets already sent cannot be recalled.
 ## Hint behavior and limits
 
 After `Relay._put` succeeds, and after a scoped control transaction commits, the
-relay queues a channel signal; failed writes and failed scoped commits do not
-queue. The separate one-shot pairing speaker test writes through a different path
-and is unchanged. A single daemon worker batches queued signals for 500 ms and
-sends at most one hint per selected registration per batch. A bounded queue drops
-hints on overload. Worker or transport failure cannot change the write result.
+relay submits a bounded channel signal without acquiring the sender lock or
+starting a thread on the write path; failed writes and failed scoped commits do
+not queue. The separate one-shot pairing speaker test writes through a different path
+and is unchanged. A process-wide event-driven dispatcher starts a lazy worker,
+which batches queued signals for 500 ms and sends at most one hint per selected
+registration per batch. Bounded queues drop oldest hints on overload. If a worker
+fails to start, a later write triggers another attempt even when the queue is full.
+Worker or transport failure cannot change the write result.
 The sender rechecks the durable registration, sequence, revocation and disconnect
 immediately before initiating each transport operation. This is a single-process,
 best-effort mechanism, not a distributed cancellation or delivery guarantee.

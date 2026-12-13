@@ -1,12 +1,32 @@
 # EARS-117 local candidate verification
 
-These results are fixture-only; no Android, distributor, deployed service, real
-outbound push, playback or listening claim is made. The controlled runner uses
-private HOME/cache/storage, synthetic credentials, metadata disabled, denies
-child processes and external DNS/connections, and permits only loopback ports
-bound by its own process. The transport in wake delivery tests is an injected
-recording fake. Tests use the existing dependency environment without modifying
-it.
+Fixture-only; no Android, distributor, deployed service, real outbound push,
+playback or listening claim is made. The test runner uses private HOME, cache and
+storage, synthetic credentials, metadata disabled, denies child processes and
+external DNS/connections, and permits loopback connections only to ports bound
+by its own process. Wake transports are recording fakes. The existing dependency
+environment is read-only.
+
+## Independent review and repair
+
+Independent review of `12dfe9175e9659f967a2b1cf7b02a13f0af718da` returned
+**CHANGES REQUIRED**: synchronous scheduler locking/thread startup could delay
+committed writes (P1), and a full queue could prevent recovery after transient
+worker-start failure (P2). Both findings were reproduced by the independent
+reviewer using real `Relay._put` calls and a fake writer.
+
+The repair moves worker startup and its lock to an event-triggered process-wide
+dispatcher. Submissions use bounded deques and a nonblocking pipe, never starting
+threads, waiting on the sender lock or doing database/network work in `_put`.
+A new submission signals startup even when the channel queue is saturated.
+`test_real_put_returns_while_scheduler_lock_held`,
+`test_real_puts_return_while_worker_start_stalled`, and
+`test_full_queue_recovers_after_transient_worker_start_failure` exercise real
+writes at those boundaries; the last test requires actual fake transport delivery
+once startup recovers. With these same three tests applied to a frozen archive of
+`12dfe917`, all three failed for the intended lock, stalled startup, and absent
+recovery assertions (exit 1). They pass with the repair. Independent re-review of
+the new exact candidate is still required.
 
 ## Acceptance mapping
 
@@ -17,46 +37,46 @@ it.
 2. `test_cleanup_blocks_queued_old_registration` covers revoke and protected
    disconnect, durable endpoint/subscription clearing and re-registration refusal;
    `test_sender_rechecks_replaced_registration` pauses between selection and
-   recheck and replaces the endpoint. The explicit deletion and old sequence are
-   checked by the registration test. The small gap after final recheck cannot
-   retract a packet already being initiated; see the public contract.
+   recheck and replaces the endpoint. Explicit deletion and the old sequence are
+   checked by the registration test. A packet after the final recheck cannot be
+   recalled; see the public contract.
 3. `test_async_postcommit_filter_coalesce_and_failure` covers owner writes,
    filtering, burst coalescing and writer failure; `test_scoped_commit_failure_never_schedules`
-   injects a real control-connection commit failure after the writer and checks
-   no schedule, then checks a successful scoped write schedules.
-4. The async test measures completion before the 500ms sender window and injects
-   a failing transport; the committed write completes and no sender exception
-   propagates.
-5. `test_invalid_endpoints_and_wire_payload` checks exact canonical payload and
-   rejects private DNS before a socket is opened. The sender supplies only the
-   counter and endpoint to its transport; no content, channel or key is passed.
-6. All the above use disposable control SQLite, fake writer, in-process ASGI and
-   a recording transport; the existing fixture starts only a process-owned Moto
-   loopback endpoint.
+   injects a control-connection commit failure after the writer, checks no
+   schedule, then checks successful scoped scheduling.
+4. The three review regressions above cover a held sender lock, stalled worker
+   startup, and full-queue recovery through actual `_put`. The async test also
+   injects a failing transport and checks the committed write result.
+5. `test_invalid_endpoints_and_wire_payload` checks the canonical payload and
+   private DNS refusal. `test_real_sender_constructs_exact_request_without_following_redirect`
+   records the real sender's HTTP request at a mocked boundary. No real TLS
+   handshake, distributor or DNS transport is claimed.
+6. Tests use disposable control SQLite, a fake writer, in-process ASGI and a
+   recording transport; Moto binds a process-owned loopback port.
 
-## Actual checks
+## Actual checks and limits
 
-- `tests/test_device_wake.py`: 9 passed under the network/process guard.
-- Guarded combined wake, beacon and pairing run before the last three wake tests:
-  301 passed, 1 failed. The failing existing
-  `test_replacement_generation_separate_from_old_and_legacy_receipts` fails
-  identically against frozen base `fe553978f3931bf06ca0cf7515bd4fed3f99e1c1`;
-  its fixed November fixture message is absent after application lifecycle
-  pruning on the current December clock. The baseline reproduction exited 1;
-  it is not a green suite.
-- `scripts/gen_openapi.py` and `--check`: both exited 0 under network/process
-  denial after regeneration.
-- Docker smoke and provider tests were not run: Docker smoke builds/runs
-  containers with host networking and provider tests are opt-in; neither was
-  adapted into a verified no-live-fallback fixture for this candidate.
+- Focused wake suite: **12 passed** under the network/process guard.
+- Combined wake, device-beacon, pairing and scoped-service run: **334 passed,
+  1 failed, 2 errors** (exit 1). The failing pre-existing
+  `test_replacement_generation_separate_from_old_and_legacy_receipts` also failed
+  on frozen base `fe553978f3931bf06ca0cf7515bd4fed3f99e1c1`: its fixed November
+  fixture message is pruned on the current December clock. The two scoped-service
+  cases require `git archive` and a Python child; the strict process guard denied
+  the former, so neither case ran. Do not treat this as a passing suite.
+- Generated OpenAPI `--check`: exit 0 with network and child processes denied.
+- Full CI pytest was not run: several inspected suites execute git, Python,
+  shell, ffmpeg or other children, and this strict guard denies all children.
+  It would require an inspected inherited child allowlist and isolated fixture
+  addresses; allowing arbitrary subprocesses would defeat the no-live-fallback
+  requirement. `uv sync --locked --extra discovery` was not run because it can
+  access package networks and mutate a dependency environment.
+- Docker smoke uses host-networked containers and provider tests launch Docker
+  containers and can pull images; neither was run against the shared host daemon.
+  No separately isolated container environment was established.
 
-## Review boundaries
-
-Endpoint checking rejects malformed URLs and non-global DNS answers; sender pins
-the checked address, avoids HTTP proxies and redirects, validates TLS hostname,
-and bounds socket operations and DNS waits. A stuck underlying DNS resolver
-occupies the sole bounded resolver thread and can drop later hints. No real distributor or DNS transport was contacted in tests. Coalescing
-is process-local, and already-started sends can race cleanup. Review race timing,
-multihost address handling, TLS/proxy guarantees, replay recovery, queue pressure,
-public-channel semantics, generated API schema and the exact candidate before any
-landing.
+Endpoint checking rejects non-global DNS answers, pins the checked address,
+avoids proxies and redirects, and checks the TLS hostname. DNS waits and queues
+are bounded; a stuck underlying resolver can drop later hints. Coalescing is
+process-local. Review the dispatcher and shutdown/fork lifecycle, queue overflow,
+cleanup race, TLS/pinning and cross-process behavior before landing.

@@ -145,6 +145,103 @@ def test_two_enrollments_cannot_mutate_each_other(rig, device):
     assert len(rig.relay.device_wake.followers({"phone"})) == 2
 
 
+def test_real_put_returns_while_scheduler_lock_held(rig):
+    sender = rig.relay.wake_sender
+    finished = threading.Event()
+    errors = []
+    sender.lock.acquire()
+    def write():
+        try:
+            asyncio.run(rig.relay._put("phone/locked.say", b"x", "text/plain"))
+        except BaseException as exc:
+            errors.append(exc)
+        finally:
+            finished.set()
+    thread = threading.Thread(target=write)
+    thread.start()
+    try:
+        assert rig.writer.entered.wait(3)
+        assert finished.wait(2), "committed write waited for scheduler lock"
+    finally:
+        sender.lock.release()
+        thread.join(5)
+    assert not thread.is_alive() and not errors
+
+
+def test_real_puts_return_while_worker_start_stalled(rig, monkeypatch):
+    sender = rig.relay.wake_sender
+    entered, release, delivered = threading.Event(), threading.Event(), threading.Event()
+    started = threading.Thread.start
+    failures = []
+    def delayed(thread):
+        if thread.name == "earshot-wake":
+            entered.set()
+            if not release.wait(5):
+                failures.append("worker start barrier timed out")
+                raise RuntimeError("fixture timeout")
+        return started(thread)
+    monkeypatch.setattr(threading.Thread, "start", delayed)
+    monkeypatch.setattr(sender.registry, "followers", lambda channels: [("fixture", 1)])
+    monkeypatch.setattr(sender.registry, "current", lambda *args: "fixture")
+    sender.transport = lambda *args: delivered.set()
+    finished = threading.Event()
+    errors = []
+    def write(key, done=None):
+        try:
+            asyncio.run(rig.relay._put(key, b"x", "text/plain"))
+        except BaseException as exc:
+            errors.append(exc)
+        finally:
+            if done:
+                done.set()
+    first = threading.Thread(target=write, args=("phone/first.say",))
+    second = threading.Thread(target=write, args=("phone/second.say", finished))
+    first.start()
+    try:
+        assert entered.wait(3)
+        second.start()
+        deadline = time.monotonic() + 3
+        while len(rig.writer.writes) < 2 and time.monotonic() < deadline:
+            time.sleep(.01)
+        assert len(rig.writer.writes) == 2
+        assert finished.wait(2), "committed second write waited for worker startup"
+    finally:
+        release.set()
+        first.join(5)
+        if second.ident is not None:
+            second.join(5)
+    assert not first.is_alive() and not second.is_alive() and not errors
+    assert delivered.wait(4) and not failures
+
+
+def test_full_queue_recovers_after_transient_worker_start_failure(rig, monkeypatch):
+    from earshot_relay.device_wake import MAX_QUEUE
+    sender = rig.relay.wake_sender
+    attempted, delivered = threading.Event(), threading.Event()
+    real_start = threading.Thread.start
+    def fail(thread):
+        if thread.name == "earshot-wake":
+            attempted.set()
+            raise RuntimeError("fixture start failure")
+        return real_start(thread)
+    monkeypatch.setattr(sender.registry, "followers", lambda channels: [("fixture", 1)])
+    monkeypatch.setattr(sender.registry, "current", lambda *args: "fixture")
+    sender.transport = lambda *args: delivered.set()
+    def saturate():
+        async def writes():
+            for _ in range(MAX_QUEUE + 2):
+                await rig.relay._put("phone/full.say", b"x", "text/plain")
+        asyncio.run(writes())
+    with monkeypatch.context() as patch:
+        patch.setattr(threading.Thread, "start", fail)
+        saturate()
+        assert attempted.wait(3)
+        queued = sender.queue.qsize() if hasattr(sender.queue, "qsize") else len(sender.queue)
+        assert queued == MAX_QUEUE
+    asyncio.run(rig.relay._put("phone/recovery.say", b"x", "text/plain"))
+    assert delivered.wait(5), "saturated queue prevented worker recovery"
+
+
 def test_scoped_commit_failure_never_schedules(rig, device, monkeypatch):
     import sqlite3
     from earshot_relay.control import Principal

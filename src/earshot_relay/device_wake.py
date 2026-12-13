@@ -4,12 +4,16 @@ from __future__ import annotations
 import http.client
 import ipaddress
 import json
+import os
 import queue
 import re
+import select
 import socket
 import ssl
 import threading
 import time
+import weakref
+from collections import deque
 from contextlib import closing
 from urllib.parse import urlsplit
 
@@ -195,42 +199,100 @@ def send_https(endpoint, counter, valid=lambda: True):
         conn.close()
 
 
+class WakeDispatcher:
+    """A process-wide event-driven starter; request threads never start or lock workers."""
+    def __init__(self):
+        self.pending = deque(maxlen=MAX_QUEUE)
+        self.read_fd, self.write_fd = os.pipe2(os.O_NONBLOCK | os.O_CLOEXEC)
+        self.worker = threading.Thread(target=self._run, name="earshot-wake-dispatch", daemon=True)
+        try:
+            self.worker.start()
+        except BaseException:
+            os.close(self.read_fd)
+            os.close(self.write_fd)
+            raise
+
+    def notify(self, sender):
+        self.pending.append(weakref.ref(sender))
+        try:
+            os.write(self.write_fd, b"w")
+        except BlockingIOError:
+            # An unread byte already makes the dispatcher runnable.
+            pass
+
+    def _run(self):
+        poller = select.poll()
+        poller.register(self.read_fd, select.POLLIN)
+        while True:
+            poller.poll()
+            try:
+                os.read(self.read_fd, 4096)
+            except BlockingIOError:
+                pass
+            # Bound each drain: an endless producer must not starve worker starts.
+            for _ in range(MAX_QUEUE):
+                try:
+                    ref = self.pending.popleft()
+                except IndexError:
+                    break
+                sender = ref()
+                if sender is not None:
+                    try:
+                        sender._start_worker()
+                    except Exception:
+                        pass
+            if self.pending:
+                try:
+                    os.write(self.write_fd, b"w")
+                except BlockingIOError:
+                    pass
+
+
+_DISPATCHER = WakeDispatcher()
+
+
 class WakeSender:
-    """One lazy daemon and a bounded queue; full queues and delivery failures drop hints."""
+    """Bounded best-effort signals; worker lifecycle is entirely off the write path."""
     def __init__(self, registry, transport=None):
         self.registry = registry
         self.transport = transport
-        self.queue = queue.Queue(MAX_QUEUE)
+        self.queue = deque(maxlen=MAX_QUEUE)
         self.lock = threading.Lock()
         self.worker = None
         self.counter = 0
 
     def schedule(self, channel):
-        try:
-            self.queue.put_nowait(channel)
-        except queue.Full:
-            return
+        # deque append is atomic in CPython; maxlen drops the oldest signal on overflow.
+        # No locks, thread startup, database I/O or blocking pipe writes on the caller.
+        self.queue.append(channel)
+        _DISPATCHER.notify(self)
+
+    def _start_worker(self):
         with self.lock:
             if self.worker is None or not self.worker.is_alive():
-                self.worker = threading.Thread(target=self._run, name="earshot-wake", daemon=True)
-                self.worker.start()
+                worker = threading.Thread(target=self._run, name="earshot-wake", daemon=True)
+                try:
+                    worker.start()
+                except Exception:
+                    # A later submission signals the dispatcher again, even if saturated.
+                    self.worker = None
+                    return
+                self.worker = worker
 
     def _run(self):
         while True:
-            try:
-                first = self.queue.get(timeout=1)
-            except queue.Empty:
-                with self.lock:
-                    if self.queue.empty():
-                        self.worker = None
-                        return
-                continue
+            with self.lock:
+                try:
+                    first = self.queue.popleft()
+                except IndexError:
+                    self.worker = None
+                    return
             time.sleep(0.5)
             channels = {first}
             while True:
                 try:
-                    channels.add(self.queue.get_nowait())
-                except queue.Empty:
+                    channels.add(self.queue.popleft())
+                except IndexError:
                     break
             try:
                 followers = self.registry.followers(channels)
