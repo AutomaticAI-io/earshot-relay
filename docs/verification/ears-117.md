@@ -104,9 +104,24 @@ Review is not a CI or deployment approval.
   name-resolution failures; it was superseded by this corrected run.
 - Docker smoke was not run against the shared host daemon; its CI job was skipped.
   No separately isolated daemon and image/network environment was established.
-  Provider tests are opt-in and were not run. Main push also triggers automatic
-  `:edge` image publication, which is outside the no-publication authorization.
-  Do not land until required gates and the publication trigger are resolved.
+  Provider tests are opt-in and were not run. A main push triggers automatic
+  `:edge` image publication; no main push, image publication, or deployment
+  occurred in this delivery. The hold is failing required CI and missing Docker
+  smoke evidence, not a separate owner-approval requirement.
+
+## Durable checkpoint and next steps
+
+The worktree is `/home/delorenj/code/earshot-relay/.worktrees/ears-117-device-wake`
+on branch `ears-117-device-wake`. Retrieve its current pushed checkpoint through
+[draft PR #1](https://github.com/AutomaticAI-io/earshot-relay/pull/1). The
+reviewed executable and test code is `5818b876b71e760e544a826c84c7c87ea222f32c`;
+subsequent commits modify this verification document only. EARS-117 remains an
+incomplete, blocked checkpoint, not a landing.
+
+A coding worker should repair the date-dependent baseline test fixtures under a
+separately scoped regression fix, then run required full pytest, OpenAPI and
+Docker smoke checks. After gates pass, perform integration review and landing;
+retain the independent review and base comparison evidence above.
 
 Endpoint checking rejects non-global DNS answers, pins the checked address,
 avoids proxies and redirects, and checks the TLS hostname. DNS waits and queues
