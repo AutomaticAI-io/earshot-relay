@@ -248,7 +248,61 @@ class WakeDispatcher:
                     pass
 
 
-_DISPATCHER = WakeDispatcher()
+_DISPATCHER = None
+_DISPATCHER_LOCK = threading.Lock()
+_RECOVERY_TOKEN = deque([True])
+_PID = os.getpid()
+
+
+def _after_fork():
+    global _DISPATCHER, _DISPATCHER_LOCK, _RECOVERY_TOKEN, _PID, _RESOLVER
+    old = _DISPATCHER
+    if old is not None:
+        for fd in (old.read_fd, old.write_fd):
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+    _DISPATCHER = None
+    _DISPATCHER_LOCK = threading.Lock()
+    _RECOVERY_TOKEN = deque([True])
+    _RESOLVER = BoundedResolver()
+    _PID = os.getpid()
+
+
+if hasattr(os, "register_at_fork"):
+    os.register_at_fork(after_in_child=_after_fork)
+
+
+def _recover_dispatcher(sender):
+    global _DISPATCHER
+    try:
+        with _DISPATCHER_LOCK:
+            if _DISPATCHER is None or not _DISPATCHER.worker.is_alive():
+                old = _DISPATCHER
+                _DISPATCHER = None
+                if old is not None:
+                    for fd in (old.read_fd, old.write_fd):
+                        try:
+                            os.close(fd)
+                        except OSError:
+                            pass
+                try:
+                    _DISPATCHER = WakeDispatcher()
+                except (OSError, RuntimeError):
+                    return
+            _DISPATCHER.notify(sender)
+    finally:
+        _RECOVERY_TOKEN.append(True)
+
+
+def _schedule_recovery(sender):
+    """Run only from the existing PUT worker, never from the event loop."""
+    try:
+        _RECOVERY_TOKEN.popleft()
+    except IndexError:
+        return
+    _recover_dispatcher(sender)
 
 
 class WakeSender:
@@ -261,11 +315,19 @@ class WakeSender:
         self.worker = None
         self.counter = 0
 
+    def prepare(self):
+        # Called before the provider operation on its already-existing worker.
+        # Once startup succeeds or fails, the subsequent PUT remains independent.
+        if _DISPATCHER is None or not _DISPATCHER.worker.is_alive():
+            _schedule_recovery(self)
+
     def schedule(self, channel):
         # deque append is atomic in CPython; maxlen drops the oldest signal on overflow.
         # No locks, thread startup, database I/O or blocking pipe writes on the caller.
         self.queue.append(channel)
-        _DISPATCHER.notify(self)
+        dispatcher = _DISPATCHER
+        if dispatcher is not None and dispatcher.worker.is_alive():
+            dispatcher.notify(self)
 
     def _start_worker(self):
         with self.lock:

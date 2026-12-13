@@ -1,5 +1,21 @@
 # EARS-117 local candidate verification
 
+> **UNFINISHED LIFECYCLE DRAFT — NOT A REVIEW CANDIDATE.** Independent re-review
+> of `0f894865` found optional dispatcher startup failure, fork-child dispatcher
+> inheritance, and dead-dispatcher recovery defects. The partial lifecycle draft
+> in this checkpoint is not wired into the post-commit scheduling path. Its
+> guarded wake suite exited 1: 4 failed, 8 passed; wake delivery is broken.
+> Do not merge or deploy it. The last reviewable (but rejected) implementation
+> is `0f89486531a294675af68294d3f67b30a88deec7`.
+>
+> The remaining problem is to bootstrap/recover a process-local dispatcher
+> without invoking thread startup or any potentially blocking executor submission
+> on the asyncio request path, while keeping startup failures optional and making
+> later successful writes trigger recovery. The partial `prepare` approach is
+> not connected: running it synchronously before `writer.put` would itself make
+> normal writes wait on optional wake startup and is not an acceptable repair.
+> No lifecycle positives or final-candidate checks have been run for this draft.
+
 Fixture-only; no Android, distributor, deployed service, real outbound push,
 playback or listening claim is made. The test runner uses private HOME, cache and
 storage, synthetic credentials, metadata disabled, denies child processes and
