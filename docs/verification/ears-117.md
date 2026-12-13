@@ -1,12 +1,9 @@
 # EARS-117 local candidate verification
 
-> **REVIEW CANDIDATE; NOT LANDED.** Review of `6ce802e` found detached
-> cancellation could cause an unindexed object and wake startup could occupy a
-> shared PUT worker token. This revision restores the directly awaited PUT and
-> moves dispatcher recovery onto a separate bounded bootstrap thread. Independent
-> review remains required. A bootstrap creation failure or inherited Relay in a
-> forked child drops hints until another Relay is constructed; no claim of
-> automatic same-instance bootstrap recovery is made.
+> **REVIEW CANDIDATE; NOT LANDED.** Independent acceptance review passed exact
+> `5818b876b71e760e544a826c84c7c87ea222f32c`; required CI gates are not green.
+> A bootstrap creation failure or inherited Relay in a forked child drops hints
+> until another Relay is constructed; no automatic same-instance recovery is claimed.
 
 Fixture-only; no Android, distributor, deployed service, real outbound push,
 playback or listening claim is made. The test runner uses private HOME, cache and
@@ -34,8 +31,12 @@ submission signals startup even when the channel queue is saturated.
 writes at those boundaries; the last test requires actual fake transport delivery
 once startup recovers. With these same three tests applied to a frozen archive of
 `12dfe917`, all three failed for the intended lock, stalled startup, and absent
-recovery assertions (exit 1). They pass with the repair. Independent re-review of
-the new exact candidate is still required.
+recovery assertions (exit 1). They pass with the repair. Review of `6ce802e`
+identified a queued-write cancellation defect and shared worker saturation;
+`5818b876` restores directly awaited PUT and isolates wake bootstrap. Independent
+acceptance review returned **PASS** for `5818b876`: report at
+`~/.hermes/profiles/earshot-pm/cache/scratch/ears117-review-5818/report.md`.
+Review is not a CI or deployment approval.
 
 ## Acceptance mapping
 
@@ -86,15 +87,26 @@ the new exact candidate is still required.
   cases require `git archive` and a Python child; the strict process guard denied
   the former, so neither case ran. Do not treat this as a passing suite.
 - Generated OpenAPI `--check`: exit 0 with network and child processes denied.
-- Full CI pytest was not run: several inspected suites execute git, Python,
-  shell, ffmpeg or other children, and this strict guard denies all children.
-  It would require an inspected inherited child allowlist and isolated fixture
-  addresses; allowing arbitrary subprocesses would defeat the no-live-fallback
-  requirement. `uv sync --locked --extra discovery` was not run because it can
-  access package networks and mutate a dependency environment.
-- Docker smoke uses host-networked containers and provider tests launch Docker
-  containers and can pull images; neither was run against the shared host daemon.
-  No separately isolated container environment was established.
+- Full CI pytest on draft [PR #1](https://github.com/AutomaticAI-io/earshot-relay/pull/1),
+  [run 49126852246](https://github.com/AutomaticAI-io/earshot-relay/actions/runs/49126852246),
+  tested exact `5818b876`. Python 3.11, 3.12 and 3.13 each reported **1764
+  passed, 7 failed, 14 skipped**. All seven failures reproduce on frozen base
+  `fe553978`: six parameterizations of legacy CLI beacon receipt and the beacon
+  generation case above. Logs show fixed-date messages pruned before lookup.
+  OpenAPI and Docker smoke CI steps were skipped after pytest failed; providers
+  are opt-in. This is an actual failed CI run, not a passing gate.
+- Local full pytest on exact candidate with a private Bubblewrap filesystem and
+  network namespace, localhost-only hosts file, synthetic environment and private
+  HOME: **1769 passed, 8 failed, 8 skipped**. Seven failures are the same base
+  beacon cases; the eighth is missing `zeroconf` in the existing read-only local
+  environment. Discovery extra was installed in the GitHub jobs. Fork emitted six
+  warnings. An initial sandbox run lacked a localhost hosts entry and had extra
+  name-resolution failures; it was superseded by this corrected run.
+- Docker smoke was not run against the shared host daemon; its CI job was skipped.
+  No separately isolated daemon and image/network environment was established.
+  Provider tests are opt-in and were not run. Main push also triggers automatic
+  `:edge` image publication, which is outside the no-publication authorization.
+  Do not land until required gates and the publication trigger are resolved.
 
 Endpoint checking rejects non-global DNS answers, pins the checked address,
 avoids proxies and redirects, and checks the TLS hostname. DNS waits and queues
