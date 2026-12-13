@@ -250,21 +250,97 @@ class WakeDispatcher:
 
 _DISPATCHER = None
 _DISPATCHER_LOCK = threading.Lock()
-_RECOVERY_TOKEN = deque([True])
+_BOOTSTRAP = None
+_BOOTSTRAP_LOCK = threading.Lock()
+
+
+class WakeBootstrap:
+    """One dedicated, bounded event-driven recovery worker per process."""
+    def __init__(self):
+        self.pending = deque(maxlen=MAX_QUEUE)
+        self.read_fd, self.write_fd = os.pipe()
+        try:
+            os.set_blocking(self.read_fd, False)
+            os.set_blocking(self.write_fd, False)
+        except BaseException:
+            os.close(self.read_fd)
+            os.close(self.write_fd)
+            raise
+        self.worker = threading.Thread(target=self._run, name="earshot-wake-bootstrap", daemon=True)
+        try:
+            self.worker.start()
+        except BaseException:
+            os.close(self.read_fd)
+            os.close(self.write_fd)
+            raise
+
+    def notify(self, sender):
+        self.pending.append(weakref.ref(sender))
+        try:
+            os.write(self.write_fd, b"w")
+        except BlockingIOError:
+            pass
+
+    def _run(self):
+        poller = select.poll()
+        poller.register(self.read_fd, select.POLLIN)
+        while True:
+            poller.poll()
+            try:
+                os.read(self.read_fd, 4096)
+            except BlockingIOError:
+                pass
+            for _ in range(MAX_QUEUE):
+                try:
+                    ref = self.pending.popleft()
+                except IndexError:
+                    break
+                sender = ref()
+                if sender is not None:
+                    try:
+                        _recover_dispatcher(sender)
+                    except Exception:
+                        pass
+            if self.pending:
+                try:
+                    os.write(self.write_fd, b"w")
+                except BlockingIOError:
+                    pass
+
+
+def _ensure_bootstrap():
+    # Relay construction is outside the asynchronous write path. Failed setup
+    # disables hints, not relay boot; a later Relay construction can retry.
+    global _BOOTSTRAP
+    with _BOOTSTRAP_LOCK:
+        if _BOOTSTRAP is None or not _BOOTSTRAP.worker.is_alive():
+            old = _BOOTSTRAP
+            _BOOTSTRAP = None
+            if old is not None:
+                for fd in (old.read_fd, old.write_fd):
+                    try:
+                        os.close(fd)
+                    except OSError:
+                        pass
+            try:
+                _BOOTSTRAP = WakeBootstrap()
+            except Exception:
+                pass
 
 
 def _after_fork():
-    global _DISPATCHER, _DISPATCHER_LOCK, _RECOVERY_TOKEN, _RESOLVER
-    old = _DISPATCHER
-    if old is not None:
-        for fd in (old.read_fd, old.write_fd):
-            try:
-                os.close(fd)
-            except OSError:
-                pass
+    global _DISPATCHER, _DISPATCHER_LOCK, _BOOTSTRAP, _BOOTSTRAP_LOCK, _RESOLVER
+    for old in (_DISPATCHER, _BOOTSTRAP):
+        if old is not None:
+            for fd in (old.read_fd, old.write_fd):
+                try:
+                    os.close(fd)
+                except OSError:
+                    pass
     _DISPATCHER = None
     _DISPATCHER_LOCK = threading.Lock()
-    _RECOVERY_TOKEN = deque([True])
+    _BOOTSTRAP = None
+    _BOOTSTRAP_LOCK = threading.Lock()
     _RESOLVER = BoundedResolver()
 
 
@@ -274,33 +350,21 @@ if hasattr(os, "register_at_fork"):
 
 def _recover_dispatcher(sender):
     global _DISPATCHER
-    try:
-        with _DISPATCHER_LOCK:
-            if _DISPATCHER is None or not _DISPATCHER.worker.is_alive():
-                old = _DISPATCHER
-                _DISPATCHER = None
-                if old is not None:
-                    for fd in (old.read_fd, old.write_fd):
-                        try:
-                            os.close(fd)
-                        except OSError:
-                            pass
-                try:
-                    _DISPATCHER = WakeDispatcher()
-                except (OSError, RuntimeError):
-                    return
-            _DISPATCHER.notify(sender)
-    finally:
-        _RECOVERY_TOKEN.append(True)
-
-
-def _schedule_recovery(sender):
-    """Run only from the existing PUT worker, never from the event loop."""
-    try:
-        _RECOVERY_TOKEN.popleft()
-    except IndexError:
-        return
-    _recover_dispatcher(sender)
+    with _DISPATCHER_LOCK:
+        if _DISPATCHER is None or not _DISPATCHER.worker.is_alive():
+            old = _DISPATCHER
+            _DISPATCHER = None
+            if old is not None:
+                for fd in (old.read_fd, old.write_fd):
+                    try:
+                        os.close(fd)
+                    except OSError:
+                        pass
+            try:
+                _DISPATCHER = WakeDispatcher()
+            except (OSError, RuntimeError):
+                return
+        _DISPATCHER.notify(sender)
 
 
 class WakeSender:
@@ -312,22 +376,21 @@ class WakeSender:
         self.lock = threading.Lock()
         self.worker = None
         self.counter = 0
+        _ensure_bootstrap()
 
     def schedule(self, channel):
-        # Called only after the write has been acknowledged to the event loop.
-        # Recovery may start a thread or wait for a lock, so it stays on the
-        # already bounded PUT worker, never on the event loop.
+        # Only bounded deque appends and a nonblocking pipe write occur on the
+        # caller. Recovery and all wake thread starts run on dedicated threads.
         self.queue.append(channel)
         dispatcher = _DISPATCHER
-        if dispatcher is None or not dispatcher.worker.is_alive():
-            _schedule_recovery(self)
-        else:
-            try:
+        try:
+            if dispatcher is not None and dispatcher.worker.is_alive():
                 dispatcher.notify(self)
-            except OSError:
-                # A concurrent recovery can close the old pipe. A later write
-                # retries; hints are best effort.
-                pass
+            elif _BOOTSTRAP is not None and _BOOTSTRAP.worker.is_alive():
+                _BOOTSTRAP.notify(self)
+        except OSError:
+            # Concurrent recovery may close an old pipe; later writes retry.
+            pass
 
     def _start_worker(self):
         with self.lock:

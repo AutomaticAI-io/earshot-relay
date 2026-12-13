@@ -380,6 +380,32 @@ def test_optional_boot_and_later_recovery(rig, device, fault):
     assert child_result(child) == "delivered"
 
 
+def test_bootstrap_creation_failure_does_not_break_relay_and_new_relay_retries(rig, device):
+    key, data = device
+    assert post(rig, signed(data, key)).status_code == 200
+    def child():
+        from earshot_relay.service import Relay
+        original = threading.Thread.start
+        attempted = threading.Event()
+        def fail(thread):
+            if thread.name == "earshot-wake-bootstrap":
+                attempted.set()
+                raise RuntimeError("injected bootstrap failure")
+            return original(thread)
+        threading.Thread.start = fail
+        relay = Relay(rig.settings, rig.store, rig.writer)
+        asyncio.run(relay._put("phone/fault.say", b"x", "text/plain"))
+        if not attempted.is_set():
+            return "fault not triggered"
+        threading.Thread.start = original
+        relay = Relay(rig.settings, rig.store, rig.writer)
+        sent = threading.Event()
+        relay.wake_sender.transport = lambda *args: sent.set()
+        asyncio.run(relay._put("phone/retry.say", b"x", "text/plain"))
+        return "delivered" if sent.wait(3) else "missing"
+    assert child_result(child) == "delivered"
+
+
 def test_dead_dispatcher_recovers_after_read_failure(rig, device):
     key, data = device
     assert post(rig, signed(data, key)).status_code == 200
@@ -438,3 +464,80 @@ def test_dispatcher_start_stall_never_delays_real_puts(rig, device):
         asyncio.run(run())
         return "ok"
     assert child_result(child) == "ok"
+
+
+def test_cancelled_queued_send_text_never_writes_or_indexes(rig):
+    import anyio
+    import sqlite3
+    started, release = threading.Event(), threading.Event()
+    async def scenario():
+        limiter = anyio.to_thread.current_default_thread_limiter()
+        previous = limiter.total_tokens
+        limiter.total_tokens = 1
+        def hold():
+            started.set()
+            assert release.wait(8)
+        holder = asyncio.create_task(anyio.to_thread.run_sync(hold))
+        try:
+            assert await asyncio.to_thread(started.wait, 3)
+            task = asyncio.create_task(rig.relay.send_text(text="fixture", channel="phone"))
+            await asyncio.sleep(.15)
+            assert not rig.writer.writes
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+            release.set()
+            await holder
+            await asyncio.sleep(.35)
+            with sqlite3.connect(rig.settings.db_path) as db:
+                count = db.execute("SELECT count(*) FROM messages").fetchone()[0]
+            assert not rig.writer.writes and count == 0
+        finally:
+            release.set()
+            await holder
+            limiter.total_tokens = previous
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("occupied", [0, 39])
+def test_stalled_dispatcher_does_not_consume_shared_put_capacity(rig, device, monkeypatch, occupied):
+    import anyio
+    from earshot_relay import device_wake
+    key, data = device
+    assert post(rig, signed(data, key)).status_code == 200
+    monkeypatch.setattr(device_wake, "_DISPATCHER", None)
+    entered, release, all_busy = threading.Event(), threading.Event(), threading.Event()
+    original = threading.Thread.start
+    count, lock = [], threading.Lock()
+    def stalled(thread):
+        if thread.name == "earshot-wake-dispatch":
+            entered.set()
+            if not release.wait(10):
+                raise RuntimeError("fixture timeout")
+        return original(thread)
+    monkeypatch.setattr(threading.Thread, "start", stalled)
+    def hold():
+        with lock:
+            count.append(1)
+            if len(count) == occupied:
+                all_busy.set()
+        assert release.wait(10)
+    async def scenario():
+        limiter = anyio.to_thread.current_default_thread_limiter()
+        previous = limiter.total_tokens
+        assert previous == 40
+        if not occupied:
+            limiter.total_tokens = 1
+        holders = [asyncio.create_task(anyio.to_thread.run_sync(hold)) for _ in range(occupied)]
+        try:
+            if occupied:
+                assert await asyncio.to_thread(all_busy.wait, 5)
+            await asyncio.wait_for(rig.relay._put("phone/first.say", b"x", "text/plain"), 2)
+            assert await asyncio.to_thread(entered.wait, 3)
+            await asyncio.wait_for(rig.relay._put("phone/second.say", b"x", "text/plain"), 2)
+            assert len(rig.writer.writes) == 2
+        finally:
+            release.set()
+            await asyncio.gather(*holders)
+            limiter.total_tokens = previous
+    asyncio.run(scenario())

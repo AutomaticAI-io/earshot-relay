@@ -1,11 +1,12 @@
 # EARS-117 local candidate verification
 
-> **REVIEW CANDIDATE; NOT LANDED.** Lifecycle recovery now runs after the
-> committed write has been acknowledged, on the already bounded PUT worker.
-> Dispatcher/pipe boot failures are optional, fork children reset inherited
-> dispatcher and resolver state, and later submissions recover a dead dispatcher.
-> A stalled startup cannot delay the committed response. Independent review of
-> this revised candidate remains required before any merge or deployment.
+> **REVIEW CANDIDATE; NOT LANDED.** Review of `6ce802e` found detached
+> cancellation could cause an unindexed object and wake startup could occupy a
+> shared PUT worker token. This revision restores the directly awaited PUT and
+> moves dispatcher recovery onto a separate bounded bootstrap thread. Independent
+> review remains required. A bootstrap creation failure or inherited Relay in a
+> forked child drops hints until another Relay is constructed; no claim of
+> automatic same-instance bootstrap recovery is made.
 
 Fixture-only; no Android, distributor, deployed service, real outbound push,
 playback or listening claim is made. The test runner uses private HOME, cache and
@@ -22,12 +23,11 @@ committed writes (P1), and a full queue could prevent recovery after transient
 worker-start failure (P2). Both findings were reproduced by the independent
 reviewer using real `Relay._put` calls and a fake writer.
 
-The repair moves worker startup and its lock to an event-triggered process-wide
-dispatcher. After a successful PUT, the bounded PUT worker signals completion to
-the event loop before attempting wake scheduling; the response never waits for
-thread startup, sender lock, database or network work. Submissions use bounded
-deques and a nonblocking pipe. A new submission signals startup even when the
-channel queue is saturated.
+The repair moves worker startup and its lock to event-triggered dedicated
+threads. The directly awaited PUT performs only bounded deque appends and a
+nonblocking pipe signal after a successful writer and scoped commit; bootstrap
+and sender starts are not executed by the shared PUT pool or event loop. A new
+submission signals startup even when the channel queue is saturated.
 `test_real_put_returns_while_scheduler_lock_held`,
 `test_real_puts_return_while_worker_start_stalled`, and
 `test_full_queue_recovers_after_transient_worker_start_failure` exercise real
@@ -65,17 +65,19 @@ the new exact candidate is still required.
 
 ## Actual checks and limits
 
-- Current focused wake suite: **17 passed**, including fork, boot thread/pipe
+- Current focused wake suite: **21 passed**, including fork, boot thread/pipe
   failures with recovery, dead-dispatcher read failure recovery and stalled
-  dispatcher startup through real registered `_put` calls. Python emitted five
-  warnings for controlled `fork()` of a multithreaded process; children are
-  timeout-bounded and inherit the same process/network guard.
-- Independent reviewer's unmodified lifecycle and original repair probes run
-  against a scratch copy of this candidate: **5 passed**, with three fork warnings.
-- Current combined wake, device-beacon and pairing run: **312 passed, 1 failed**
-  (exit 1). The failing beacon generation fixture is the known clock-sensitive
-  base failure described below. The following 334/1/2 results are historical, not
-  a current complete rerun.
+  dispatcher startup through real registered `_put` calls. It includes actual
+  queued `send_text` cancellation with no writer effect or message row, plus
+  stalled startup against both a one-token pool and a default 40-token pool with
+  39 occupied workers. Python emitted six warnings for controlled multithreaded
+  `fork()`; children are timeout-bounded and inherit the network guard.
+- Independent reviewer's unmodified acknowledgment, lifecycle and original
+  repair probes run against a scratch copy: **9 passed**, three fork warnings.
+- Scoped service separately: **27 passed, 2 deselected** (the child fixtures).
+- Combined wake, device-beacon, pairing and scoped-service run before the final
+  additional bootstrap-failure test: **342 passed, 1 failed, 2 deselected**.
+  The failing beacon generation fixture is the known base failure below.
 - Previous combined wake, device-beacon, pairing and scoped-service run: **334 passed,
   1 failed, 2 errors** (exit 1). The failing pre-existing
   `test_replacement_generation_separate_from_old_and_legacy_receipts` also failed
