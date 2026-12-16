@@ -1,5 +1,31 @@
 # EARS-117 local candidate verification
 
+## Current status — 2026-12-16
+
+The wake implementation landed on relay `main` in [PR #1](https://github.com/AutomaticAI-io/earshot-relay/pull/1)
+(commit `e1694b89799afb6ff9167e8b9eae32583d2e5ff4`). Independent review
+approved the fixture-clock repair `238a62d95ae4fe63f8a1e6fda63880cef32ef55d`
+with no blocking findings: 28 targeted cases and two independent real-write and
+cleanup probes passed. The reviewer confirmed that cleanup can race an already
+initiated send after the final registration check; no stronger guarantee is claimed.
+
+The exact repair candidate passed the full suite on Python 3.11, 3.12 and 3.13:
+**1778 passed, 7 skipped** on each. Six skips were the separately run provider
+cases; one required the EARS-48 private-network harness. Generated OpenAPI
+`--check` passed. Docker smoke passed with fixture-container restart persistence,
+and all **6** SeaweedFS/Garage provider cases passed. Logs and the independent
+verification receipt are in the active profile scratch at
+`ears117-verification-238a62d/receipt.md`; the Python 3.12 run is in
+`ears117-gates/logs/pytest-net-serial.log`. These are local gate results, not a
+claim that the earlier failed GitHub CI run passed. No Android, live distributor,
+deployment, physical playback or listening result is claimed.
+
+## Historical candidate snapshot — 2026-12-13
+
+The original checkpoint and its failed or incomplete gates follow unchanged;
+its present-tense status and next steps describe that earlier checkpoint, not
+the current status above. Git history records subsequent source landing.
+
 > **REVIEW CANDIDATE; NOT LANDED.** Independent acceptance review passed exact
 > `5818b876b71e760e544a826c84c7c87ea222f32c`; required CI gates are not green.
 > A bootstrap creation failure or inherited Relay in a forked child drops hints
