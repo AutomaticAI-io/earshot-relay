@@ -57,7 +57,8 @@ def test_legacy_cli_status_beacon_receipt_survive_noncanonical_origin(rig, monke
     monkeypatch.setattr(uvicorn, "Server", FixtureServer)
     assert main(["serve"]) == 0
     assert len(configs) == 1
-    relay = Relay(settings, rig.store, rig.writer)
+    # App startup prunes by relay clock; this message and beacon share a fixed timeline.
+    relay = Relay(settings, rig.store, rig.writer, clock=lambda: datetime.fromisoformat(AT.replace("Z", "+00:00")))
     assert relay.device_beacons is None
     beacon_url = relay.beacon_url()
     assert beacon_url is not None and beacon_url.startswith(public_url)

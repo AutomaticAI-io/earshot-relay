@@ -206,6 +206,8 @@ def test_competing_terminals_have_one_transactional_winner(rig, device):
 
 def test_replacement_generation_separate_from_old_and_legacy_receipts(rig, device):
     sign, _, body = device
+    # Retention runs on app startup; keep it on the fixture timeline, not wall time.
+    rig.relay.clock = lambda: datetime.fromisoformat(AT.replace("Z", "+00:00"))
     rig.store.add_message(id="msg_fixture", created_at=GENERATION, channel="phone", type="text", speech="device",
                           key=body["key"], bytes=1, text_chars=1)
     assert post(rig, signed({**body, "phase": "finished"}, sign)).status_code == 200
