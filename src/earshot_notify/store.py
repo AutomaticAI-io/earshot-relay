@@ -33,6 +33,15 @@ class UnknownOutcome(RuntimeError):
     """Commit or storage outcome unknown; reconcile this exact submission."""
 
 
+# SQLite reports a damaged or foreign file with these primary result codes; they
+# are integrity failures, never a temporary or unknown storage condition.
+_DAMAGED = (sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB)
+
+
+def _damaged(exc):
+    return getattr(exc, 'sqlite_errorcode', 0) & 255 in _DAMAGED
+
+
 def _no(*args):
     return False
 
@@ -127,7 +136,7 @@ class RevisionStore:
         if not isinstance(path, (str, bytes, os.PathLike)):
             raise TypeError('path must be a filesystem path')
         text(installation, '/installation')
-        self.path = os.path.abspath(os.fspath(path))
+        self.path = os.path.abspath(os.fsdecode(path))
         self.installation = installation
         self.verify_consent = verify_consent
         self.sound_available = sound_available
@@ -143,7 +152,7 @@ class RevisionStore:
     def create(cls, path, installation, submission_id, author, reason, **ports):
         """Create exactly the empty bootstrap store at a previously absent path."""
         text(installation, '/installation'); _id(submission_id); _meta(author, reason)
-        path = os.path.abspath(os.fspath(path))
+        path = os.path.abspath(os.fsdecode(path))
         fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
         os.close(fd)
         db = None
@@ -180,6 +189,12 @@ class RevisionStore:
             db.execute('PRAGMA foreign_keys=ON')
             db.execute('PRAGMA synchronous=FULL')
             yield db
+        except sqlite3.DatabaseError as exc:
+            # A damaged file can fail before _audit runs (connection setup,
+            # BEGIN); it must still surface as Corrupt, not as unknown.
+            if _damaged(exc):
+                raise Corrupt('revision store integrity failure; stop and repair from verified backup') from exc
+            raise
         finally:
             db.close()
 
@@ -431,6 +446,9 @@ class RevisionStore:
                 row = db.execute('SELECT status, intent FROM submissions WHERE submission_id=?', (sid,)).fetchone()
                 if row is None:
                     raise Refused('submission_not_reserved')
+                if row[1] is None:
+                    # Only the applied bootstrap receipt has no intent (audited).
+                    raise Refused('submission_already_terminal')
                 if not _eq(jsonstrict.loads(row[1], _LIMIT), expected):
                     raise Refused('submission_intent_mismatch')
                 if row[0] != 'pending':

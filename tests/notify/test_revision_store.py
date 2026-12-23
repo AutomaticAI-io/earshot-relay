@@ -474,3 +474,35 @@ def test_cross_record_corruption_fails_closed(tmp_path, damage):
     with pytest.raises(Corrupt, match='repair'):
         s.active()
     with pytest.raises(Corrupt): reopen(path)
+
+
+def test_physically_damaged_file_is_corrupt_not_unknown(tmp_path):
+    path = tmp_path / 'map.db'
+    store = make(path)
+    for suffix in ('-wal', '-shm'):
+        if os.path.exists(str(path) + suffix):
+            os.remove(str(path) + suffix)
+    path.write_bytes(b'bad header' * 512)
+    with pytest.raises(Corrupt):
+        store.history()
+    with pytest.raises(Corrupt):
+        store.reconcile('bootstrap')
+    with pytest.raises(Corrupt):
+        store.fence('bootstrap')
+    with pytest.raises(Corrupt):
+        reopen(path)
+
+
+def test_bytes_path_creates_and_reopens(tmp_path):
+    path = os.fsencode(tmp_path / 'map.db')
+    store = make(path)
+    assert store.reconcile('bootstrap') == {'status': 'applied', 'revision': 1, 'detail': None}
+    assert reopen(path).history()[1] == 1
+
+
+def test_bootstrap_submission_id_reuse_is_definite_refusal(tmp_path):
+    store = make(tmp_path / 'map.db')
+    with pytest.raises(Refused, match='submission_already_terminal'):
+        store.reject('bootstrap', 1, 'operator', 'no')
+    assert store.reconcile('bootstrap') == {'status': 'applied', 'revision': 1, 'detail': None}
+    assert len(store.history()[0]) == 1

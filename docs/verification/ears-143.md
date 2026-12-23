@@ -121,3 +121,26 @@ Worker verification at that exact combined source, from the worktree CWD above:
 Catalog and store imports together do not prove live catalog/device integration,
 deployment, provider Docker behavior, physical power-loss behavior, or
 private-network behavior.
+
+## Post-landing independent review (2026-12-23)
+
+An independent review of `f0d1723` against the nine triage criteria (acceptance
+lens plus adversarial probes) found no acceptance gaps. It confirmed no
+file-descriptor growth over 1000 history/reconcile calls with gc disabled. It
+did confirm three defects, fixed in the follow-up commit:
+
+1. A physically damaged or non-SQLite file failed in connection setup, before
+   `_audit` could translate the error. So `history()` and reopening raised a raw
+   `sqlite3.DatabaseError`, and `reconcile()` returned `unknown` instead of
+   `Corrupt` (AC 7/8). `_connection` now maps `SQLITE_CORRUPT`/`SQLITE_NOTADB`
+   to `Corrupt`.
+2. A `bytes` path was accepted, durably bootstrapped, then failed with
+   `TypeError` on the post-commit reopen. Paths are now normalised with
+   `os.fsdecode`.
+3. Reusing the bootstrap submission ID for a mutation raised `TypeError` while
+   parsing its null intent, instead of `Refused('submission_already_terminal')`.
+
+Regression tests `test_physically_damaged_file_is_corrupt_not_unknown`,
+`test_bytes_path_creates_and_reopens` and
+`test_bootstrap_submission_id_reuse_is_definite_refusal` fail on `f0d1723` and
+pass on the fix. The notify suite passed with 177 tests.
