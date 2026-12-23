@@ -6,9 +6,10 @@ Base: `f0d17233a3b7dd6fba57b7889e1993ca6084ab15`; partial checkpoint:
 `089deb088f89b64d4768f6a1f55561444b57070c` into tested integration checkpoint
 `32445078fd69885bb43b065d5de492ccc6c705e8`. The subsequent documentation-only
 integration record was `7726bea0a64f5af81c1f27e5cb921f70ad2d97ec`; the repair
-below changes code and tests. Independent spec and
-quality review are still required; this is author verification only. No push,
-landing, deployment, real source, provider effect or sound was performed.
+below changes code and tests. The independent re-review passed exact source
+candidate `4ff15d9522e65ff12a26b5bb0aacc4dcb2363187`; see the durable
+[review record](ears-145-review.md). No deployment, real source, provider effect
+or sound was performed.
 
 ## Independent review and repair (author verification)
 
@@ -17,7 +18,10 @@ identified three reproducible defects: inflight cancellation falsely reporting
 `cancelled`, first-arrival deadline sampled before durable commit, and recursive
 canonicalization failing on parser-valid deep extensions. The original report is
 `/home/delorenj/.hermes/profiles/earshot-pm/cache/scratch/ears-145-independent-review.md`.
-The repaired candidate has not yet received independent re-review.
+A compact durable record of the original BLOCK and independent PASS is in
+[ears-145-review.md](ears-145-review.md). The independent PASS covered exact
+`4ff15d9522e65ff12a26b5bb0aacc4dcb2363187`: notify suite 220 passed with four
+warnings, OpenAPI check passed, and four independent fixture probes passed.
 
 - `test_inflight_cancel_is_unknown_with_paused_claimant_and_restart` demonstrates
   a fixture effect can still happen after cancel, while the durable result remains
