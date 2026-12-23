@@ -429,6 +429,166 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /v1/maps/{installation}/{map_name}/active:
+    get:
+      tags:
+      - maps
+      summary: Active
+      operationId: active_v1_maps__installation___map_name__active_get
+      parameters:
+      - name: installation
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Installation
+      - name: map_name
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Map Name
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/maps/{installation}/{map_name}/history:
+    get:
+      tags:
+      - maps
+      summary: History
+      operationId: history_v1_maps__installation___map_name__history_get
+      parameters:
+      - name: installation
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Installation
+      - name: map_name
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Map Name
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/maps/{installation}/{map_name}/submissions/{submission_id}:
+    get:
+      tags:
+      - maps
+      summary: Reconcile
+      operationId: reconcile_v1_maps__installation___map_name__submissions__submission_id__get
+      parameters:
+      - name: installation
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Installation
+      - name: map_name
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Map Name
+      - name: submission_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Submission Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/maps/{installation}/{map_name}/submissions:
+    post:
+      tags:
+      - maps
+      summary: Submit
+      operationId: submit_v1_maps__installation___map_name__submissions_post
+      parameters:
+      - name: installation
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Installation
+      - name: map_name
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Map Name
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - submission_id
+              - operation
+              - intent
+              - proof
+              properties:
+                submission_id:
+                  type: string
+                operation:
+                  type: string
+                  enum:
+                  - propose
+                  - approve
+                  - reject
+                  - undo
+                intent:
+                  type: object
+                  description: Exact operation intent from docs/notify-revisions.md
+                proof:
+                  type:
+                  - string
+                  - 'null'
+                  description: Operator Ed25519 signature for approve/undo
   /v1/pairing/challenge:
     post:
       tags:

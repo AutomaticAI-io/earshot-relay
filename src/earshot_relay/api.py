@@ -372,9 +372,10 @@ class BearerAuth:
     low-code tools that send `bearer <token>` work. The token itself is compared in constant time.
     """
 
-    def __init__(self, app, relay: Relay, exempt_prefixes: tuple[str, ...] = ()):
+    def __init__(self, app, relay: Relay, exempt_prefixes: tuple[str, ...] = (), map_service=None):
         self.app = app
         self.relay = relay
+        self.map_service = map_service
         self.token = relay.settings.token.encode()
         # Compat routes (compat.py) check their protocol's own token placement (Basic password, X-Gotify-Key, ...).
         self.exempt_prefixes = exempt_prefixes
@@ -398,6 +399,10 @@ class BearerAuth:
             return await self.app(scope, receive, send)
         if any(path == p or path.startswith(p + "/") for p in self.exempt_prefixes):
             return await self.app(scope, receive, send)
+        # Map routes have their own operation-specific bearer policy. No relay
+        # owner credential is silently promoted to map access.
+        if self.map_service is not None and path.startswith("/v1/maps/"):
+            return await self.app(scope, receive, send)
         presented = b""
         for name, value in scope.get("headers", []):
             if name == b"authorization":
@@ -411,6 +416,12 @@ class BearerAuth:
             except UnicodeDecodeError:
                 pass
         principal = authenticate(self.relay, token)
+        if principal is None and path == "/mcp" and self.map_service is not None and token:
+            from .control import Principal
+            from earshot_maps.map_config import OPS
+            if any(self.map_service.authorize(token, self.map_service.installation,
+                     self.map_service.map_name, op) is True for op in OPS):
+                principal = Principal("scoped", "map-only")
         if principal is None:
             scope.setdefault("state", {})["auth_failed"] = True
             resp = error_json(401, "unauthorized", "missing or invalid bearer token",
@@ -893,7 +904,7 @@ def _base_app(title: str, lifespan=None, with_openapi: bool = True) -> FastAPI:
 
 
 def create_app(relay: Relay, *, serve_beacons: bool | None = None, mcp: bool = True,
-               compat_protocols: tuple[str, ...] | None = None) -> FastAPI:
+               compat_protocols: tuple[str, ...] | None = None, map_service=None) -> FastAPI:
     """The main app. `serve_beacons` defaults to True unless a separate beacon port is configured; compat routes
     default to the protocols EARSHOT_RELAY_COMPAT lists."""
     from .mcp_server import build_http_mcp
@@ -902,6 +913,11 @@ def create_app(relay: Relay, *, serve_beacons: bool | None = None, mcp: bool = T
         serve_beacons = relay.settings.beacon_port is None
     if compat_protocols is None:
         compat_protocols = relay.settings.compat
+    if map_service is None:
+        import os
+        if os.environ.get("EARSHOT_MAP_CONFIG"):
+            from earshot_maps.map_config import open_service
+            map_service = open_service()
     mcp_server = None
 
     @asynccontextmanager
@@ -927,6 +943,9 @@ def create_app(relay: Relay, *, serve_beacons: bool | None = None, mcp: bool = T
     _install_error_handlers(app)
     _health_route(app)
     _api_routes(app, relay)
+    if map_service is not None:
+        from earshot_maps.map_api import install as install_maps
+        install_maps(app, map_service)
     from .pairing_api import install as install_pairing
     install_pairing(app, relay)
     from .device_beacon_api import install as install_device_beacons
@@ -937,11 +956,12 @@ def create_app(relay: Relay, *, serve_beacons: bool | None = None, mcp: bool = T
         _beacon_route(app, relay)
     compat.install(app, relay, compat_protocols, root=False)
     if mcp:
-        mcp_server, mcp_routes = build_http_mcp(app, relay)
+        mcp_server, mcp_routes = build_http_mcp(app, relay, map_enabled=map_service is not None)
         app.router.routes.extend(mcp_routes)
-    app.add_middleware(BearerAuth, relay=relay, exempt_prefixes=compat.exempt_prefixes(compat_protocols))
+    app.add_middleware(BearerAuth, relay=relay, exempt_prefixes=compat.exempt_prefixes(compat_protocols), map_service=map_service)
     app.add_middleware(AccessLog)
     app.state.relay = relay
+    app.state.map_service = map_service
     return app
 
 
@@ -968,7 +988,10 @@ def create_compat_app(relay: Relay) -> FastAPI:
 
 
 def openapi_document(relay: Relay) -> dict:
-    return create_app(relay, serve_beacons=True, mcp=False, compat_protocols=COMPAT_PROTOCOLS).openapi()
+    # Publish the optional map contract in the distributable schema without
+    # opening a store or enabling map routes in an unconfigured runtime.
+    return create_app(relay, serve_beacons=True, mcp=False, compat_protocols=COMPAT_PROTOCOLS,
+                      map_service=object()).openapi()
 
 
 async def _flush_loop(relay: Relay) -> None:

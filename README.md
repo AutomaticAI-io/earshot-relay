@@ -71,8 +71,10 @@ Retrying a send? Pass an `Idempotency-Key` header (CLI: `--idempotency-key`): th
 | `tag`, `coalesce_window_s`, `cooldown_s`, `normalize` | Hygiene for every sender: strip emoji, markdown and URLs before speaking, merge a burst under one tag into one message, drop repeats, and an optional delivery watchdog that posts a notice when sends get no playback report ([docs/hygiene.md](docs/hygiene.md)). |
 | `/compat/...` | Optional ntfy, Gotify, Pushover and Join request shapes, so existing producers switch by changing a URL ([docs/compat.md](docs/compat.md)). Off by default. |
 | `/mcp` | An MCP server over streamable HTTP, same bearer token. A stdio mode is `earshot-relay mcp`. |
+| `/v1/maps/{installation}/{map}/...` | Optional authenticated sound-map revision controls. They require an explicit per-installation config and separate operator consent for approval/undo; they do not enable notification delivery ([docs/map-controls.md](docs/map-controls.md)). |
 
 The full contract is [openapi.yaml](openapi.yaml); a readable version is [docs/api.md](docs/api.md).
+The map endpoints in OpenAPI are available only when `EARSHOT_MAP_CONFIG` is set; see [map controls](docs/map-controls.md) for CLI, HTTP, MCP, credentials and startup.
 
 Protected scoped-speaker enrollment is documented in [docs/device-pairing.md](docs/device-pairing.md): an owner-approved, key-bound five-minute exchange consuming an already provisioned reader handoff. This is a local relay candidate, not a released Android setup flow. Enrolled devices can optionally register best-effort [wake hints](docs/device-wake.md); these do not prove delivery or playback.
 
@@ -97,7 +99,7 @@ claude mcp add earshot --env EARSHOT_API_URL=http://127.0.0.1:8080 \
   --env EARSHOT_API_TOKEN=$EARSHOT_API_TOKEN -- earshot-relay mcp
 ```
 
-The first form talks to a running relay over HTTP; the second runs a local stdio server, which needs `earshot-relay` on your PATH: install it once with `uv tool install /absolute/path/to/earshot-relay` (Claude Code starts the server from your project directory, so a relative path such as `uvx --from .` does not work). Tools: `say`, `receipt`, `recent`, `status`, plus `alarm` only if you enabled that channel. See [docs/mcp.md](docs/mcp.md).
+The first form talks to a running relay over HTTP; the second runs a local stdio server, which needs `earshot-relay` on your PATH: install it once with `uv tool install /absolute/path/to/earshot-relay` (Claude Code starts the server from your project directory, so a relative path such as `uvx --from .` does not work). Tools: `say`, `receipt`, `recent`, `status`, plus `alarm` only if you enabled that channel. Configured map installations add `map_active`, `map_history`, `map_reconcile` and `map_submit`. See [docs/mcp.md](docs/mcp.md) and [map controls](docs/map-controls.md).
 
 Or install it as a Claude Code plugin, which asks for your relay URL and token once: `claude plugin marketplace add AutomaticAI-io/earshot-relay`, then `claude plugin install earshot@earshot-relay`.
 

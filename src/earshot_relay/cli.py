@@ -1,4 +1,4 @@
-"""`earshot-relay`: serve the relay, or talk to one (say, alarm, drop, receipt, ls, status, doctor, mcp)."""
+"""`earshot-relay`: serve the relay, or talk to one (say, alarm, drop, receipt, ls, status, doctor, mcp, map)."""
 
 from __future__ import annotations
 
@@ -338,10 +338,15 @@ def cmd_doctor(args) -> int:
 
 
 def cmd_mcp(_args) -> int:
+    import os
     from .client import client_settings
     from .mcp_server import run_stdio
 
     logging.basicConfig(level=logging.WARNING, stream=sys.stderr)
+    if os.environ.get("EARSHOT_MAP_CONFIG") and not (
+        os.environ.get("EARSHOT_API_TOKEN") or os.environ.get("EARSHOT_API_TOKEN_FILE")
+    ):
+        raise ConfigError("map-enabled stdio MCP requires explicit EARSHOT_API_TOKEN or EARSHOT_API_TOKEN_FILE")
     url, token = client_settings()
     run_stdio(url, token)
     return EXIT_OK
@@ -359,6 +364,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--version", action="version", version=f"earshot-relay {__version__}")
     sub = p.add_subparsers(dest="command", metavar="command")
     sub.required = True
+    sub.add_parser("map", help="authenticated sound-map controls; earshot-relay map --help")
 
     serve = sub.add_parser("serve", help="run the relay service (the container entrypoint)")
     serve.add_argument("--tls-cert", help="PEM certificate chain for direct HTTPS (required for pairing)")
@@ -451,6 +457,9 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["map"]:
+        from earshot_maps.map_cli import main as map_main
+        return map_main(argv[1:])
     parser = build_parser()
     if argv[:1] == ["agent-kit"]:
         parser.error = lambda message: parser.exit(2, "earshot-relay: invalid agent kit arguments\n")
