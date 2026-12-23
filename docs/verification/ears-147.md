@@ -35,7 +35,7 @@ All private test roots and logs are under `/home/delorenj/.hermes/profiles/earsh
 
 The earlier table records the original candidate checks. After the independent review, the repair changed the relay startup instruction to put the desired credential value in `EARSHOT_MAP_TOKEN_OWNER` and name that variable in the principal's `token_env`. The `EARSHOT_MAP_TOKEN_*` loader restriction remains in force. The reviewer's full host and relay stdio operation matrix is now `tests/notify/test_map_stdio_matrix.py`, with a repo-relative subprocess import path. The original BLOCKED review is preserved at the link above; these checks do not change its verdict.
 
-The host worktree merged `6587ec42941f487e4b9634c66b41e548a964ee96` (its unrelated `deferred-work.md` edit). The relay worktree merged `089deb088f89b64d4768f6a1f55561444b57070c` and retained its EARS-143 store hardening. Neither merge conflicted. Commands below used `TMPDIR=/home/delorenj/.hermes/profiles/earshot-pm/cache/scratch`; relay Python commands used `/home/delorenj/code/earshot-relay/.venv/bin/python` and an explicit candidate `PYTHONPATH`.
+The host worktree merged `6587ec42941f487e4b9634c66b41e548a964ee96` (its unrelated `deferred-work.md` edit). The relay worktree first merged `089deb088f89b64d4768f6a1f55561444b57070c` and retained its EARS-143 store hardening. While its suite ran, relay main advanced; the worktree also merged `d51d0cf811f654dcb4495665c01d95d250cdb9b7`, which added EARS-145 admission files without touching map controls. Neither merge conflicted. Commands below used `TMPDIR=/home/delorenj/.hermes/profiles/earshot-pm/cache/scratch`; relay Python commands used `/home/delorenj/code/earshot-relay/.venv/bin/python` and an explicit candidate `PYTHONPATH`.
 
 | Check after integration | Observed result | Scratch evidence |
 | --- | --- | --- |
@@ -43,8 +43,11 @@ The host worktree merged `6587ec42941f487e4b9634c66b41e548a964ee96` (its unrelat
 | `python scripts/gen_openapi.py --check` | Exit 0. | Command output was empty. |
 | `heavy python3 host/run_tests_isolated.py` | Exit 0, 259 run, 1 skipped. | `ears-147-repair-host-core.log` |
 | `heavy python3 -m unittest host/hermes/test_earshot_say.py` | Exit 0, 21 passed. | `ears-147-repair-host-hermes.log` |
-| `heavy python -m pytest -q --basetemp=<scratch>/ears-147-repair-full-pytest` with candidate `PYTHONPATH` | Exit 0, 1,984 passed, 7 skipped, 6 warnings. Includes the durable host and relay stdio matrix. | `ears-147-repair-full.log` |
+| `heavy python -m pytest -q --basetemp=<scratch>/ears-147-repair-full-pytest` with candidate `PYTHONPATH`, after EARS-143 integration | Exit 0, 1,984 passed, 7 skipped, 6 warnings. Includes the durable host and relay stdio matrix. | `ears-147-repair-full.log` |
 | `heavy uv build --wheel --out-dir <scratch>/ears-147-repair-dist`; `uv pip install --target <scratch>/ears-147-repair-wheel --no-deps <wheel>`; import from host cwd | Exit 0 for each; installed wheel imports `earshot_maps`, `earshot_notify` and `earshot_relay`. Rebuilt because integrated main changed package bytes in the EARS-143 store. | Wheel and target under scratch. |
+| `heavy python -m pytest -q --basetemp=<scratch>/ears-147-repair-latest-full-pytest` with candidate `PYTHONPATH`, after EARS-145 integration | Exit 0, 2,027 passed, 7 skipped, 10 warnings. Includes both stdio matrix cases. | `ears-147-repair-latest-full.log` |
+| `python scripts/gen_openapi.py --check` after EARS-145 integration | Exit 0. | `ears-147-repair-latest-openapi.log` (empty on success) |
+| Rebuild wheel into `<scratch>/ears-147-repair-latest-dist`, install into `<scratch>/ears-147-repair-latest-wheel`, import from host cwd | Exit 0 for build, install and import; latest wheel includes the EARS-145 admission package. | Wheel and target under scratch. |
 
 All fixture credentials and databases were private; no real service was contacted or changed. Independent review must confirm the repair before publication.
 
