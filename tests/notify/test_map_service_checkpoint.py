@@ -3,8 +3,8 @@ import json
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from earshot_notify.map_consent import issue, verifier
-from earshot_notify.map_service import AccessDenied, MapService
+from earshot_maps.map_consent import issue, verifier
+from earshot_maps.map_service import AccessDenied, MapService
 from earshot_notify.store import RevisionStore
 
 

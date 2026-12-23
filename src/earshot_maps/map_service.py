@@ -7,8 +7,8 @@ from __future__ import annotations
 
 import json
 
-from .errors import ContractError
-from .store import Corrupt, Refused, UnknownOutcome
+from earshot_notify.errors import ContractError
+from earshot_notify.store import Corrupt, Refused, UnknownOutcome
 
 
 class AccessDenied(Exception):
@@ -54,7 +54,13 @@ class MapService:
 
     def reconcile(self, credential, installation, map_name, submission_id):
         result = self._scope(credential, installation, map_name, "reconcile")
-        result.update(submission_id=submission_id, **self.store.reconcile(submission_id))
+        result.update(submission_id=submission_id)
+        try:
+            result.update(self.store.reconcile(submission_id))
+        except Corrupt:
+            raise
+        except (UnknownOutcome, OSError):
+            result["status"] = "unknown"
         return result
 
     def submit(self, credential, installation, map_name, submission_id, operation, intent, proof=None):
@@ -91,7 +97,12 @@ class MapService:
             return {**result, "status": "applied", "revision": revision}
         except Refused:
             # Only the durable receipt can prove a refusal belongs to this ID.
-            return {**result, **self.store.reconcile(submission_id)}
+            try:
+                return {**result, **self.store.reconcile(submission_id)}
+            except Corrupt:
+                raise
+            except (UnknownOutcome, OSError):
+                return {**result, "status": "unknown"}
         except (UnknownOutcome, OSError):
             return {**result, "status": "unknown"}
         except Corrupt:

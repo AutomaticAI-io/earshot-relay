@@ -226,7 +226,7 @@ class CallerMCPServer(MCPServer):
         return [tool for tool in tools if tool.name != "alarm" or allowed]
 
 
-def build_mcp(backend: Backend, *, alarm_allowed: bool) -> MCPServer:
+def build_mcp(backend: Backend, *, alarm_allowed: bool, map_enabled: bool = False) -> MCPServer:
     mcp = CallerMCPServer(backend, name="earshot", title="Earshot", instructions=INSTRUCTIONS, version=__version__, log_level="WARNING",
                           website_url="https://store.automaticai.io/earshot/")
 
@@ -314,17 +314,21 @@ def build_mcp(backend: Backend, *, alarm_allowed: bool) -> MCPServer:
         return {"relay": s["relay"], "channels": s["channels"], "default_channel": s.get("default_channel"),
                 "speech": s["speech"], "receipts": receipts}
 
+    if map_enabled:
+        from earshot_maps.map_mcp import install_tools
+        install_tools(mcp, backend._call)
     return mcp
 
 
-def build_http_mcp(app, relay) -> tuple[MCPServer, list]:
+def build_http_mcp(app, relay, *, map_enabled: bool = False) -> tuple[MCPServer, list]:
     """The `/mcp` route forwards the authenticated request's credential in-process."""
     client = httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app),
         base_url="http://earshot-relay.internal",
         timeout=httpx.Timeout(120),
     )
-    mcp = build_mcp(Backend(client, caller_context=True), alarm_allowed=relay.settings.alarm_allowed)
+    mcp = build_mcp(Backend(client, caller_context=True), alarm_allowed=relay.settings.alarm_allowed,
+                    map_enabled=map_enabled)
     # Bearer auth on every request already blocks DNS-rebinding style access, and the Host header is whatever the
     # user's tunnel or proxy sends, so the SDK's localhost-only Host check is off.
     starlette_app = mcp.streamable_http_app(
@@ -354,5 +358,9 @@ def run_stdio(api_url: str, token: str) -> None:
     except (httpx.HTTPError, ValueError, TypeError, ToolError):
         pass  # tools still register; each call reports the connection problem
     client = httpx.AsyncClient(base_url=api_url, headers=headers, timeout=httpx.Timeout(120))
-    mcp = build_mcp(Backend(client), alarm_allowed=alarm_allowed)
+    import os
+    if os.environ.get("EARSHOT_MAP_CONFIG"):
+        mcp = build_mcp(Backend(client), alarm_allowed=alarm_allowed, map_enabled=True)
+    else:
+        mcp = build_mcp(Backend(client), alarm_allowed=alarm_allowed)
     mcp.run(transport="stdio")
