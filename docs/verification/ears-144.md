@@ -17,4 +17,10 @@ The repair requires exactly one alignment byte for odd data chunk sizes, outside
 - `uv run --extra discovery pytest -q tests/notify/test_catalog.py tests/notify/test_catalog_resolver.py tests/notify/test_catalog_failures.py`: **7 passed**, exit 0.
 - `uv run --extra discovery pytest -q tests/notify`: **95 passed**, exit 0.
 
-The prior full gate and wheel evidence above are not asserted as rerun on the repaired revision. Parent owns the merged full gate and arranges independent rereview of the repaired exact SHA.
+## Final candidate review and test gate
+
+The parent reports independent approval of exact source candidate `a1077b21326bfd2e742ad4e8715a5477d7415617`: RIFF blocker resolved, frozen notify checks 94 passed with one harness deselected, 10 padded/even valid upload/restart/frame probes and 24 invalid rejection probes passed. This is the independent reviewer's reported evidence, not a new review by this worker. The parent reports running `heavy uv run --extra discovery pytest -q` in the candidate worktree: exit 0, **1873 passed, 7 skipped, 6 fork warnings in 201.57s**. This documentation-only update does not change the reviewed source. EARS-143 integration remains unproved, EARS-148 owns delivery-time checks, and no listening or seat playback is claimed.
+
+On the reviewed source, `uv build --wheel -o "$TMPDIR/ears144-final-wheel"` and isolated `uv pip install --no-deps` succeeded (exit 0). Wheel SHA-256: `ea4b8868b81d5eff5a3efd2db12712b32c618dc3fc6818ab9b74c5b9e485fc40`. Running outside the checkout in that venv listed all three available and read every WAV frame, verifying SHA-256 and media type: chime 32044 bytes, deploy-whoosh 24044 bytes, school-bell 38444 bytes (exit 0). This is local artifact verification, not publication.
+
+**Source landing blocked:** `.github/workflows/image.yml` is active and automatically publishes `:edge` to GHCR on a push to `main` after its test job. The task expressly prohibits deployment and package registry publication, and changing workflow state was not authorized. Required test CI must remain enabled. Do not push main until the parent resolves a separately authorized way to prevent that publication; the candidate remains on its preservation branch. The automatic publishing risk was checked before any main mutation.
