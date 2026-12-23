@@ -1,6 +1,6 @@
 # EARS-147 implementation checkpoint
 
-Status: **not implemented; not ready for review or landing**. This is a planning checkpoint, not a candidate implementation or acceptance evidence.
+Status: **partial, unwired, not ready for review or landing**. This is a development checkpoint, not acceptance evidence.
 
 ## Verified starting point
 
@@ -11,8 +11,14 @@ Status: **not implemented; not ready for review or landing**. This is a planning
 - `src/earshot_relay/mcp_server.py` already forwards request-local credentials for HTTP MCP via `current_token`, while stdio uses its configured REST client token. This is existing behavior only, not proof for the new map controls.
 - The current seat server is not an authenticated map-control boundary. Do not wire map controls into its unauthenticated routes.
 
+## Partial source and verification
+
+- Added an unwired service around the revision store and Ed25519 consent primitives. The signer is a library primitive only: **there is no operator-only issuing process, custody enforcement, or explicit confirmation interface yet**. An agent able to access the signing key could mint consent. Do not deploy this code.
+- `TMPDIR=/home/delorenj/.hermes/profiles/earshot-pm/cache/scratch PYTHONPATH="$PWD/src" /home/delorenj/code/earshot-relay/.venv/bin/python -m pytest -q tests/notify/test_map_service_checkpoint.py` exited 0: **2 passed**. These in-process temporary-store tests are narrow, not the required entrance/operation matrix or independent review.
+- Service currently assumes its injected access policy is trustworthy; no real principal policy or transport invokes it. Consent, error classifications and all security boundaries need independent review after completion.
+
 ## Remaining work
 
-All EARS-147 implementation and acceptance criteria remain open: shared authenticated map service and independently configured installations; concrete separately issued operator proof; HTTP, CLI and both MCP transports for host and relay; exact submission reconciliation; cross-install isolation; full operation/entrance matrix and negative authorization/consent tests; response-loss and in-flight proofs; full regression suites, OpenAPI check and wheel installation proof. Review the full linked baselines and any repository instructions before implementation. Do not change EARS-143/144/145 internals or claim fixture activation proves catalog/device integration.
+All EARS-147 acceptance criteria remain open: wire and harden the shared authenticated map service and independently configured installations; build an operator-only separately approved proof issuer; HTTP, CLI and both MCP transports for host and relay; exact submission reconciliation; cross-install isolation; full operation/entrance matrix and negative authorization/consent tests; response-loss and in-flight proofs; full regression suites, OpenAPI check and wheel installation proof. Review applicable repository instructions before implementation. Do not change EARS-143/144/145 internals or claim fixture activation proves catalog/device integration.
 
-No source implementation, production configuration, sends, playback, deployment or publication was performed. No tests, OpenAPI check, wheel proof or independent review were run. This checkpoint exists because the required implementation and verification could not be completed in this worker turn; it is not an external dependency or an owner hold.
+No production configuration, sends, playback, deployment or publication was performed. No full suites, OpenAPI check, wheel proof or independent review were run. This checkpoint is not an external dependency or an owner hold.
