@@ -1,4 +1,4 @@
-# EARS-143 verification — reviewed source, integration review pending
+# EARS-143 verification — reviewed source and integration
 
 Scope: isolated, unwired `earshot_notify` library and private SQLite fixtures.
 No HTTP/CLI/MCP route, runtime import, deployment, catalog, device, Bloodbank
@@ -103,7 +103,21 @@ The combined tree was checked in the worktree CWD above:
 - Worktree Python imported `earshot_notify.store`, `.catalog` and `.media` from this worktree's `src` paths: exit 0.
 - `uv build --wheel --out-dir "$TMPDIR/ears-143-integrated-wheel"`, `uv venv "$TMPDIR/ears-143-integrated-venv"`, and `uv pip install --python "$TMPDIR/ears-143-integrated-venv/bin/python" --no-deps "$TMPDIR"/ears-143-integrated-wheel/*.whl` followed by importing all three modules from `$TMPDIR`: exit 0; all imported from the scratch installed wheel.
 
-The combined delta still requires the parent's narrow integration review before
-landing. Catalog and store imports together do not prove live catalog/device
-integration, deployment, provider Docker behavior, physical power-loss
-behavior, or private-network behavior.
+## Final integration confirmation
+
+The parent merged latest EARS-144 `e9c81ef7926a664c185a10b296575f86a2e8acde`
+into the ticket worktree, yielding `f2ad52f811849e5e77161fa8754587e0d5cd9da1`.
+Independent narrow integration review returned **PASS** on that exact combined
+commit; the verbatim report is `docs/verification/ears-143-integration-review.md`.
+The parent reports notify suite **174 passed** and OpenAPI check exit 0 for the
+same source. The reviewer independently ran 64 focused tests successfully.
+
+Worker verification at that exact combined source, from the worktree CWD above:
+
+- `heavy env PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$PWD/src" /home/delorenj/code/earshot-relay/.venv/bin/python -m pytest -p no:cacheprovider -q`: exit 0, **1952 passed, 7 skipped, 6 fork warnings, 206.17s**. Skips remain one private-network harness test and six opt-in Docker provider tests.
+- `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$PWD/src" /home/delorenj/code/earshot-relay/.venv/bin/python scripts/gen_openapi.py --check`: exit 0.
+- `git diff --check 4d3b012174b5102e3c7da72225452d0346cf5080 HEAD`: exit 0. Explicit EARS-143 executable/test paths match `4d3b012`; EARS-144 catalog paths match `e9c81ef`.
+
+Catalog and store imports together do not prove live catalog/device integration,
+deployment, provider Docker behavior, physical power-loss behavior, or
+private-network behavior.
