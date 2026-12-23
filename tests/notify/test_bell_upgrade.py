@@ -9,7 +9,7 @@ from earshot_notify import catalog as module
 from earshot_notify.catalog import Catalog, CollisionError
 
 OLD = 'd9302a6f617bf0de47fb803605b7f43825229a90a4b4905c4fdabdcda09a2ccd'
-NEW = 'a8ab1c13e7e3982032071c022e2744332340e2e6450c82fbc05d842e6055655a'
+NEW = 'f9fc2d3c59045c7cbb3984f127c360b7de11a631e77b669e3146ad77587731e7'
 
 
 def assert_result(c, sound_id, data, digest):

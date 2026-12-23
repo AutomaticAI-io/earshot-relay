@@ -14,7 +14,7 @@ receipts describe device playback, never that a person heard anything.
   (EARS-148) and the journal (EARS-149) haven't landed. Also added: a durable revision store with operator approval;
   map controls over HTTP, CLI and MCP, where a lost or ambiguous submit reports `unknown` and tells you how to
   reconcile; and a licensed starter catalog with upload and preview. That catalog includes `school-bell-v2`, a
-  re-struck clapper bell; `school-bell` keeps its bytes, and a new starter never takes an ID an upload already owns.
+  synthetic electric school bell; `school-bell` keeps its bytes, and a new starter never takes an ID an upload already owns.
   See [docs/event-doors.md](docs/event-doors.md), [docs/notify-admission.md](docs/notify-admission.md),
   [docs/notify-revisions.md](docs/notify-revisions.md), [docs/map-controls.md](docs/map-controls.md) and
   [docs/notification-catalog.md](docs/notification-catalog.md).

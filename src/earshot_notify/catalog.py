@@ -15,7 +15,7 @@ STARTERS = {
     'school-bell': ('Synthetic school bell', 'd9302a6f617bf0de47fb803605b7f43825229a90a4b4905c4fdabdcda09a2ccd'),
     'chime': ('Synthetic three-note chime', 'af52244b43de03abcad349695089eaf69bb469bf6be275058b4f7eda2c2dd88c'),
     'deploy-whoosh': ('Synthetic deploy whoosh', 'e16e1e6955aec015dee00ea63efd985dc4637d1270a45aa1f9bc8be280d2ff1b'),
-    'school-bell-v2': ('Synthetic rapidly re-struck clapper bell', 'a8ab1c13e7e3982032071c022e2744332340e2e6450c82fbc05d842e6055655a'),
+    'school-bell-v2': ('Synthetic electric school bell', 'f9fc2d3c59045c7cbb3984f127c360b7de11a631e77b669e3146ad77587731e7'),
 }
 # Legacy IDs were inserted directly before collision-safe upgrade binding existed.
 LEGACY_STARTERS = frozenset(('school-bell', 'chime', 'deploy-whoosh'))
