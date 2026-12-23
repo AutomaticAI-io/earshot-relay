@@ -45,6 +45,10 @@ def _parser():
     init.add_argument("--submission-id", required=True)
     init.add_argument("--author", required=True)
     init.add_argument("--reason", required=True)
+    event_init = sub.add_parser("event-init", help="initialize admission in an existing map store")
+    event_init.add_argument("--config", required=True)
+    event_init.add_argument("--event-config", required=True)
+    serve.add_argument("--event-config", help="optional installation-local event configuration")
     issue_p = sub.add_parser("issue", help="operator-only interactive Ed25519 consent signer")
     issue_p.add_argument("--installation", required=True)
     issue_p.add_argument("--map", required=True)
@@ -75,10 +79,16 @@ def main(argv=None):
             print(json.dumps({"installation": data["installation"], "map": data["map"],
                               "submission_id": a.submission_id, "status": "applied", "revision": 1}))
             return 0
-        if a.command == "serve":
+        if a.command in ("serve", "event-init"):
+            from earshot_notify.event_config import open_events
+            service = open_service(a.config)
+            events = open_events(a.event_config, revisions=service.store, initialize=a.command == "event-init") if a.event_config else None
+            if a.command == "event-init":
+                print(json.dumps({"status": "initialized"}))
+                return 0
             from .map_api import host_app
             import uvicorn
-            uvicorn.run(host_app(open_service(a.config)), host=a.host, port=a.port)
+            uvicorn.run(host_app(service, events), host=a.host, port=a.port)
             return 0
         if a.command == "issue":
             # This command must run in a distinct operator-controlled environment.

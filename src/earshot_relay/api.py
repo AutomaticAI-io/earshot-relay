@@ -904,7 +904,7 @@ def _base_app(title: str, lifespan=None, with_openapi: bool = True) -> FastAPI:
 
 
 def create_app(relay: Relay, *, serve_beacons: bool | None = None, mcp: bool = True,
-               compat_protocols: tuple[str, ...] | None = None, map_service=None) -> FastAPI:
+               compat_protocols: tuple[str, ...] | None = None, map_service=None, event_service=None) -> FastAPI:
     """The main app. `serve_beacons` defaults to True unless a separate beacon port is configured; compat routes
     default to the protocols EARSHOT_RELAY_COMPAT lists."""
     from .mcp_server import build_http_mcp
@@ -918,6 +918,10 @@ def create_app(relay: Relay, *, serve_beacons: bool | None = None, mcp: bool = T
         if os.environ.get("EARSHOT_MAP_CONFIG"):
             from earshot_maps.map_config import open_service
             map_service = open_service()
+    import os
+    if event_service is None and os.environ.get("EARSHOT_EVENT_CONFIG"):
+        from earshot_notify.event_config import open_events
+        event_service = open_events(os.environ["EARSHOT_EVENT_CONFIG"], revisions=map_service.store if map_service is not None else None)
     mcp_server = None
 
     @asynccontextmanager
@@ -943,6 +947,17 @@ def create_app(relay: Relay, *, serve_beacons: bool | None = None, mcp: bool = T
     _install_error_handlers(app)
     _health_route(app)
     _api_routes(app, relay)
+    from earshot_notify.event_http import OPENAPI as EVENT_OPENAPI, RESPONSES as EVENT_RESPONSES, receive_event, bearer_scheme
+    from fastapi import Depends
+
+    @app.post("/v1/events", status_code=202, openapi_extra=EVENT_OPENAPI, responses=EVENT_RESPONSES,
+              dependencies=[Depends(bearer_scheme)])
+    async def events(request: Request):
+        p = getattr(request.state, "principal", None)
+        principal = ("owner" if p and p.kind == "owner" else
+                     "scoped:" + p.id if p and p.kind == "scoped" else None)
+        return await receive_event(request, principal, event_service)
+
     if map_service is not None:
         from earshot_maps.map_api import install as install_maps
         install_maps(app, map_service)

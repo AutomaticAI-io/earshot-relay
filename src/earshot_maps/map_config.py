@@ -15,7 +15,7 @@ from earshot_notify.store import RevisionStore
 
 READ = frozenset({"active", "history", "reconcile"})
 WRITE = frozenset({"propose", "reject", "approve", "undo"})
-OPS = READ | WRITE
+OPS = READ | WRITE | {"event"}
 # Installation and map names are URL path segments on every transport; reject
 # anything (slashes, dot segments, percent signs) that would not round-trip.
 IDENTIFIER = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
@@ -85,4 +85,13 @@ def open_service(path: str | None = None, environ=None, *, sound_available=None,
     if device_available is not None:
         ports["device_available"] = device_available
     store = RevisionStore(data["database"], data["installation"], **ports)
-    return MapService(data["installation"], data["map"], store, authorize)
+    service = MapService(data["installation"], data["map"], store, authorize)
+    def event_principal(credential):
+        if not isinstance(credential, str):
+            return None
+        for principal, (token, operations) in zip(data["principals"], values):
+            if hmac.compare_digest(credential, token) and "event" in operations:
+                return principal["name"]
+        return None
+    service.event_principal = event_principal
+    return service

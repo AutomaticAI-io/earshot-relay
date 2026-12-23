@@ -107,7 +107,7 @@ def install(app: FastAPI, service):
     app.include_router(router)
 
 
-def host_app(service):
+def host_app(service, event_service=None):
     from mcp.server.transport_security import TransportSecuritySettings
     from .map_mcp import build_host_mcp
     mcp, routes = build_host_mcp(None)
@@ -119,6 +119,17 @@ def host_app(service):
 
     app = FastAPI(title="Earshot host map control", lifespan=lifespan)
     install(app, service)
+    from earshot_notify.event_http import OPENAPI, RESPONSES, receive_event, bearer_scheme
+    from fastapi import Depends
+
+    @app.post("/events", status_code=202, openapi_extra=OPENAPI, responses=RESPONSES,
+              dependencies=[Depends(bearer_scheme)])
+    async def events(request: Request):
+        try:
+            principal = service.event_principal(_token(request))
+        except Exception:
+            principal = None
+        return await receive_event(request, principal, event_service)
 
     @app.middleware("http")
     async def auth(request, next_call):

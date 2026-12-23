@@ -429,6 +429,48 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /v1/events:
+    post:
+      summary: Events
+      operationId: events_v1_events_post
+      requestBody:
+        content:
+          application/vnd.earshot.event.v1+json:
+            schema:
+              type: object
+              required:
+              - id
+              - source
+              - type
+              - time
+              - subject
+              - correlationid
+              - data
+        required: true
+      responses:
+        '202':
+          description: Durably admitted or equivalent retry; not delivery
+          content:
+            application/json:
+              schema: {}
+        '400':
+          description: Invalid
+        '401':
+          description: Missing or invalid credential
+        '403':
+          description: Source not authorized
+        '409':
+          description: Conflict
+        '411':
+          description: Length required
+        '413':
+          description: Too large
+        '415':
+          description: Unsupported media or version
+        '503':
+          description: Backpressure or temporarily unavailable
+      security:
+      - EventBearer: []
   /v1/maps/{installation}/{map_name}/active:
     get:
       tags:
@@ -3183,6 +3225,10 @@ components:
       - msg
       - type
       title: ValidationError
+  securitySchemes:
+    EventBearer:
+      type: http
+      scheme: bearer
 tags:
 - name: core
   description: 'Messages and status: the portable part of the API.'
