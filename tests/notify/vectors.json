@@ -1,0 +1,94 @@
+{
+  "bootstrap": {
+    "version": "sound-map.v1",
+    "revision": 1,
+    "base_revision": 0,
+    "author": "operator:example",
+    "reason": "bootstrap",
+    "state": "approved",
+    "created_at": "2026-12-21T12:00:00Z",
+    "rules": [],
+    "source_defaults": []
+  },
+  "approved": {
+    "version": "sound-map.v1",
+    "revision": 5,
+    "base_revision": 1,
+    "author": "operator:example",
+    "reason": "approve build only",
+    "state": "approved",
+    "created_at": "2026-12-21T12:04:00Z",
+    "rules": [
+      {
+        "id": "build",
+        "match": {
+          "source": "urn:example:ci:build",
+          "type": "example.build.completed",
+          "data": [
+            {
+              "path": [
+                "result",
+                "ok"
+              ],
+              "equals": true
+            }
+          ]
+        },
+        "action": {
+          "sound_id": "example-a",
+          "speech": "title",
+          "delivery": {
+            "policy": "devices",
+            "device_ids": [
+              "00000000-0000-4000-8000-000000000002"
+            ]
+          },
+          "urgency": "normal"
+        }
+      }
+    ],
+    "source_defaults": [],
+    "proposal_revision": 4,
+    "approved_change_ids": [
+      "c1"
+    ]
+  },
+  "undo": {
+    "version": "sound-map.v1",
+    "revision": 6,
+    "base_revision": 5,
+    "author": "operator:example",
+    "reason": "undo build",
+    "state": "approved",
+    "created_at": "2026-12-21T12:06:00Z",
+    "rules": [],
+    "source_defaults": [],
+    "restores_revision": 1
+  },
+  "event": {
+    "id": "550E8400-E29B-41D4-A716-446655440000",
+    "source": "urn:example:ci:build",
+    "type": "example.build.completed",
+    "time": "2026-12-21T12:05:00Z",
+    "data": {
+      "result": {
+        "ok": true
+      },
+      "title": "Build complete"
+    }
+  },
+  "valid_event": {
+    "id": "550E8400-E29B-41D4-A716-446655440000",
+    "source": "urn:example:ci:build",
+    "type": "example.build.completed",
+    "time": "2026-12-21T12:05:00Z",
+    "data": {
+      "result": {
+        "ok": true
+      },
+      "title": "Build complete"
+    },
+    "subject": "example-project",
+    "correlationid": "550e8400-e29b-41d4-a716-446655440001"
+  }
+}

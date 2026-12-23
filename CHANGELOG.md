@@ -7,6 +7,12 @@ receipts describe device playback, never that a person heard anything.
 
 ### Added
 
+- `earshot_notify`, the shared notification-sound resolver core (EARS-142, N1-A). It is a stdlib-only package
+  shipped in this wheel and **disabled**: no relay route, CLI or MCP tool imports it yet. It strictly parses
+  `earshot.event.v1` (with `subject` and `correlationid` required) and approved `sound-map.v1` snapshots, using exact
+  decimal numbers and refusing duplicate keys, unknown versions and unknown fields. It resolves an event, or a causal
+  candidate set, to one deterministic decision: `matched`, `default`, `unmatched`, `source_disabled`,
+  `sound_unavailable`, `speech_missing` or `missing_origin`. The host and the relay will both call it (N1-E).
 - Every receipt client sees a paired phone's playback (EARS-96). `GET /v1/messages/{id}` and each `GET /v1/messages`
   item add `playback` (the combined answer: legacy status plus a paired phone's phase) and `final` (the `?wait=`
   rule). The legacy fields are unchanged. The Hermes plugin's `earshot_say` (`wait_s`) and `/earshot test` read them,

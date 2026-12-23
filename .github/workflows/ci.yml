@@ -24,6 +24,12 @@ jobs:
       - run: uv sync --locked --extra discovery
       - run: uv run pytest -q
       - run: uv run python scripts/gen_openapi.py --check
+      - name: wheel ships earshot_notify (EARS-142)
+        run: |
+          uv build --wheel -o "$RUNNER_TEMP/whl"
+          uv venv "$RUNNER_TEMP/whl-venv" --python ${{ matrix.python }}
+          uv pip install -p "$RUNNER_TEMP/whl-venv" --no-deps "$RUNNER_TEMP"/whl/*.whl
+          cd "$RUNNER_TEMP" && "$RUNNER_TEMP/whl-venv/bin/python" -c "import earshot_notify; assert earshot_notify.CONTRACT_VERSION == 'sound-map.v1'"
   docker-smoke:
     # Spec 15.9: build the image, run it against moto, curl send, replayed beacons, receipt finished.
     needs: test
