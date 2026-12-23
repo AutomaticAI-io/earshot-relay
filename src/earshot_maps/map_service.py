@@ -63,23 +63,38 @@ class MapService:
             result["status"] = "unknown"
         return result
 
+    def _not_executed(self, result, submission_id, detail):
+        """This request was not executed; report the ID's own evidence, never contradict it.
+
+        `refused` is returned only when no receipt holds the ID. A reused ID
+        reports its durable receipt, or `unknown` while pending/unavailable.
+        """
+        try:
+            if not self.store.known(submission_id):
+                return {**result, "status": "refused", "detail": detail}
+            receipt = self.store.reconcile(submission_id)
+        except Corrupt:
+            raise
+        except (ContractError, ValueError, TypeError):
+            return {**result, "status": "refused", "detail": detail}
+        except (UnknownOutcome, OSError):
+            return {**result, "status": "unknown", "detail": detail}
+        return {**result, **receipt, "request_error": detail}
+
     def submit(self, credential, installation, map_name, submission_id, operation, intent, proof=None):
         result = self._scope(credential, installation, map_name, operation)
         result.update(submission_id=submission_id, operation=operation)
         if (operation not in _OPERATIONS or not isinstance(intent, dict)
                 or set(intent) != _OPERATIONS[operation]):
-            return {**result, "status": "refused", "detail": "invalid_intent"}
+            return self._not_executed(result, submission_id, "invalid_intent")
         try:
             encoded = json.dumps({"operation": operation, **intent}, ensure_ascii=False,
                                  separators=(",", ":"), allow_nan=False)
             self.store.reserve(submission_id, encoded)
-        except Refused as exc:
-            # A reused ID may already have committed or still have a writer.
-            if str(exc) == "submission_already_exists":
-                return {**result, "status": "unknown", "detail": "submission_already_exists"}
-            return {**result, "status": "refused", "detail": str(exc)}
-        except (ContractError, ValueError, TypeError) as exc:
-            return {**result, "status": "refused", "detail": str(exc)}
+        except (Refused, ContractError, ValueError, TypeError) as exc:
+            # Nothing was reserved by this request; a reused ID may already
+            # have committed or still have a writer.
+            return self._not_executed(result, submission_id, str(exc) or "invalid_intent")
         except (UnknownOutcome, OSError):
             return {**result, "status": "unknown"}
         try:

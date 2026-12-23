@@ -19,6 +19,20 @@ from .map_consent import _payload, issue
 from earshot_notify.store import RevisionStore
 
 
+EXIT_UNKNOWN = 3
+# Raised before any request byte can reach the server: a definite non-send.
+_UNSENT = (httpx.ConnectError, httpx.ConnectTimeout, httpx.UnsupportedProtocol, httpx.InvalidURL)
+
+
+def _unknown(a, reason):
+    """A submit whose response was lost may have committed: never report failure."""
+    return {"installation": a.installation, "map": a.map, "submission_id": a.submission_id,
+            "operation": a.operation, "status": "unknown", "detail": reason,
+            "reconcile": ("earshot map reconcile --url " + a.url + " --token-env " + a.token_env
+                          + " --installation " + a.installation + " --map " + a.map
+                          + " --submission-id " + a.submission_id)}
+
+
 def _parser():
     p = argparse.ArgumentParser(prog="earshot map")
     sub = p.add_subparsers(dest="command", required=True)
@@ -105,11 +119,24 @@ def main(argv=None):
             payload = {"submission_id": a.submission_id, "operation": a.operation,
                        "intent": json.loads(Path(a.intent_file).read_text()),
                        "proof": Path(a.proof_file).read_text().strip() if a.proof_file else None}
-        with httpx.Client(base_url=a.url, headers={"Authorization": f"Bearer {token}"}, timeout=30) as c:
-            response = c.request(method, path, json=payload)
-        result = response.json()
+        try:
+            with httpx.Client(base_url=a.url, headers={"Authorization": f"Bearer {token}"}, timeout=30) as c:
+                response = c.request(method, path, json=payload)
+            result = response.json()
+        except _UNSENT:
+            raise
+        except (httpx.HTTPError, ValueError):
+            if method != "POST":
+                raise
+            # Sent (or possibly sent) and no usable answer: outcome unknown.
+            print(json.dumps(_unknown(a, "response_lost"), ensure_ascii=False))
+            return EXIT_UNKNOWN
+        if method == "POST" and response.status_code >= 500:
+            result = {**_unknown(a, "server_error"), "server": result}
         print(json.dumps(result, ensure_ascii=False))
-        return 0 if response.status_code < 400 and result.get("status", "applied") == "applied" else 1
+        if response.status_code < 400 and result.get("status", "applied") == "applied":
+            return 0
+        return EXIT_UNKNOWN if isinstance(result, dict) and result.get("status") == "unknown" else 1
     except (OSError, ValueError, EOFError, httpx.HTTPError) as exc:
         print(f"earshot map: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 1

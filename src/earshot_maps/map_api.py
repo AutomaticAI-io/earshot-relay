@@ -8,7 +8,10 @@ from contextlib import asynccontextmanager
 from fastapi import APIRouter, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 
+from .map_config import WRITE
 from .map_service import AccessDenied
+
+LIMIT = 1048576
 from earshot_notify.store import Corrupt, UnknownOutcome
 
 
@@ -63,9 +66,25 @@ def install(app: FastAPI, service):
                 "proof": {"type": ["string", "null"], "description": "Operator Ed25519 signature for approve/undo"},
             }}}}}})
     async def submit(installation: str, map_name: str, request: Request):
-        raw = await request.body()
-        if len(raw) > 1048576:
-            raise HTTPException(413, "map request too large")
+        # Authorize the scope before reading any body byte, then stream with a
+        # hard cap: an unauthenticated client must not make us buffer anything.
+        token = _token(request)
+        if (installation != service.installation or map_name != service.map_name
+                or not any(service.authorize(token, installation, map_name, op) is True for op in WRITE)):
+            raise HTTPException(403, "request not permitted")
+        declared = request.headers.get("content-length")
+        if declared is not None:
+            if not declared.isdigit():
+                raise HTTPException(400, "invalid map request")
+            if int(declared) > LIMIT:
+                raise HTTPException(413, "map request too large")
+        chunks, size = [], 0
+        async for chunk in request.stream():
+            size += len(chunk)
+            if size > LIMIT:
+                raise HTTPException(413, "map request too large")
+            chunks.append(chunk)
+        raw = b"".join(chunks)
         try:
             def unique(pairs):
                 out = {}

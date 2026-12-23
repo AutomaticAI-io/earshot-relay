@@ -412,6 +412,16 @@ class RevisionStore:
         except sqlite3.Error:
             return {'status': 'unknown'}
 
+    def known(self, submission_id):
+        """Read-only: whether any receipt (pending or terminal) holds this ID."""
+        _id(submission_id)
+        with self._connection() as db:
+            db.execute('BEGIN')
+            self._audit(db)
+            row = db.execute('SELECT 1 FROM submissions WHERE submission_id=?', (submission_id,)).fetchone()
+            db.commit()
+            return row is not None
+
     def _activate(self, snapshot):
         try:
             snapshot = _plain(snapshot)

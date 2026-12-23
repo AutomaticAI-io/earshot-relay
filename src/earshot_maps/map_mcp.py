@@ -10,6 +10,32 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
 
 current_map_token = contextvars.ContextVar("map_caller_token", default=None)
+_UNSENT = (httpx.ConnectError, httpx.ConnectTimeout, httpx.UnsupportedProtocol, httpx.InvalidURL)
+
+
+class _Ambiguous(Exception):
+    """A mutation was (or may have been) sent and no usable answer came back."""
+
+
+async def _send(client, method, path, headers, **kwargs):
+    try:
+        response = await client.request(method, path, headers=headers, **kwargs)
+    except _UNSENT:
+        raise ToolError("map service unavailable") from None
+    except httpx.HTTPError:
+        if method == "POST":
+            raise _Ambiguous("response_lost") from None
+        raise ToolError("map service unavailable") from None
+    if method == "POST" and response.status_code >= 500:
+        raise _Ambiguous("server_error")
+    if response.status_code >= 400:
+        raise ToolError("map request refused")
+    try:
+        return response.json()
+    except ValueError:
+        if method == "POST":
+            raise _Ambiguous("response_unreadable") from None
+        raise ToolError("map service unavailable") from None
 
 
 def _path(installation, map_name):
@@ -32,9 +58,15 @@ def install_tools(mcp, call):
     @mcp.tool(description="Submit one proposal, rejection, selective approval or compensating undo. Approval and undo need separately issued operator proof. Never blindly retry an unknown submission.")
     async def map_submit(installation: str, map_name: str, submission_id: str,
                          operation: str, intent: dict, proof: str | None = None) -> dict:
-        return await call("POST", _path(installation, map_name) + "/submissions",
-                          json={"submission_id": submission_id, "operation": operation,
-                                "intent": intent, "proof": proof})
+        try:
+            return await call("POST", _path(installation, map_name) + "/submissions",
+                              json={"submission_id": submission_id, "operation": operation,
+                                    "intent": intent, "proof": proof})
+        except _Ambiguous as exc:
+            # Possibly committed: report unknown and how to reconcile, never failure.
+            return {"installation": installation, "map": map_name, "submission_id": submission_id,
+                    "operation": operation, "status": "unknown", "detail": str(exc),
+                    "reconcile": "map_reconcile with this exact submission_id; never resubmit it"}
 
 
 def build_host_mcp(_app):
@@ -47,14 +79,7 @@ def build_host_mcp(_app):
             raise ToolError("caller credential unavailable")
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=backend["app"]),
                                      base_url="http://earshot-host.internal") as client:
-            try:
-                response = await client.request(method, path,
-                    headers={"Authorization": f"Bearer {token}"}, **kwargs)
-            except httpx.HTTPError:
-                raise ToolError("map service unavailable") from None
-        if response.status_code >= 400:
-            raise ToolError("map request refused")
-        return response.json()
+            return await _send(client, method, path, {"Authorization": f"Bearer {token}"}, **kwargs)
 
     install_tools(mcp, call)
     starlette = mcp.streamable_http_app(streamable_http_path="/mcp", json_response=True,
@@ -73,15 +98,8 @@ def run_stdio(api_url, token):
     mcp = MCPServer("earshot-maps", log_level="WARNING")
 
     async def call(method, path, **kwargs):
-        async with httpx.AsyncClient(base_url=api_url, timeout=30,
-                headers={"Authorization": f"Bearer {token}"}) as client:
-            try:
-                response = await client.request(method, path, **kwargs)
-            except httpx.HTTPError:
-                raise ToolError("map service unavailable") from None
-        if response.status_code >= 400:
-            raise ToolError("map request refused")
-        return response.json()
+        async with httpx.AsyncClient(base_url=api_url, timeout=30) as client:
+            return await _send(client, method, path, {"Authorization": f"Bearer {token}"}, **kwargs)
 
     install_tools(mcp, call)
     mcp.run(transport="stdio")

@@ -52,3 +52,33 @@ The host worktree merged `6587ec42941f487e4b9634c66b41e548a964ee96` (its unrelat
 All fixture credentials and databases were private; no real service was contacted or changed. The final independent review confirmed the repair with a PASS on the exact candidates above. Its report is preserved at [ears-147-final-review.md](ears-147-final-review.md).
 
 An earlier full relay run found three legacy stdio mock failures because the optional map argument was passed in the unconfigured path. The old call shape was restored and a focused 25-test rerun passed. A second full run had two other failures after control characters were mistakenly written to its stdin; both passed alone. The two clean full runs above passed. Independent review inspected these candidates and returned PASS; the original test record remains implementation evidence, not self-approval.
+
+## Post-landing independent review (2026-12-23)
+
+An independent review of `52e044d` (acceptance and auth-boundary lens plus
+adversarial probes, each finding independently re-verified) confirmed five
+defects. All are fixed in the follow-up commit, with regression tests in
+`tests/notify/test_map_review_repairs.py`; every test fails on `52e044d`:
+
+1. **A lost submit response was reported as a plain failure.** The CLI printed
+   only a `RemoteProtocolError` and exited 1, although reconcile showed the
+   submission applied. Stdio and host MCP returned a generic `ToolError`. A
+   possibly-sent submit, or a 5xx reply to one, is now `unknown`, with the
+   submission ID and reconcile guidance; the CLI exits 3. A connection that never
+   opened stays a definite error.
+2. **The submit route buffered unbounded bodies before authenticating.** It read
+   the whole body before the 1 MiB check and before authorization; 4 MiB was
+   consumed under an invalid bearer. Scope authorization now runs before any
+   body byte is read, `Content-Length` is checked, and the body is streamed with
+   a hard cap.
+3. **A malformed retry of an applied ID returned `refused`.** It now returns the
+   ID's durable receipt, or `unknown` while pending. `refused` is reserved for
+   IDs that no receipt holds; this uses the new read-only `RevisionStore.known`.
+4. **A blank explicit stdio token fell back to the relay owner token.** A blank
+   `EARSHOT_API_TOKEN` or empty `EARSHOT_API_TOKEN_FILE` with map config set fell
+   back to `EARSHOT_RELAY_TOKEN`. It is now refused.
+5. **Unroutable installation and map names were accepted.** Names such as
+   `one/two` and `..` are now refused at config load; the grammar is documented.
+
+Full relay suite: 2046 passed, 7 skipped. OpenAPI check and `git diff --check`
+pass.

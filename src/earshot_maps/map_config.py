@@ -4,6 +4,7 @@ from __future__ import annotations
 import hmac
 import json
 import os
+import re
 from pathlib import Path
 
 from cryptography.hazmat.primitives import serialization
@@ -15,6 +16,9 @@ from earshot_notify.store import RevisionStore
 READ = frozenset({"active", "history", "reconcile"})
 WRITE = frozenset({"propose", "reject", "approve", "undo"})
 OPS = READ | WRITE
+# Installation and map names are URL path segments on every transport; reject
+# anything (slashes, dot segments, percent signs) that would not round-trip.
+IDENTIFIER = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
 
 
 class MapConfigError(ValueError):
@@ -33,6 +37,9 @@ def load_config(path: str | None = None, environ=None):
         for field in ("installation", "map", "database", "public_key"):
             if not isinstance(data[field], str) or not data[field]:
                 raise MapConfigError(f"invalid {field}")
+        for field in ("installation", "map"):
+            if not IDENTIFIER.fullmatch(data[field]):
+                raise MapConfigError(f"invalid {field}: use 1-128 of A-Z a-z 0-9 . _ - starting with a letter or digit")
         if not isinstance(data["principals"], list) or not data["principals"]:
             raise MapConfigError("principals required")
         values = []

@@ -343,11 +343,17 @@ def cmd_mcp(_args) -> int:
     from .mcp_server import run_stdio
 
     logging.basicConfig(level=logging.WARNING, stream=sys.stderr)
-    if os.environ.get("EARSHOT_MAP_CONFIG") and not (
-        os.environ.get("EARSHOT_API_TOKEN") or os.environ.get("EARSHOT_API_TOKEN_FILE")
-    ):
-        raise ConfigError("map-enabled stdio MCP requires explicit EARSHOT_API_TOKEN or EARSHOT_API_TOKEN_FILE")
-    url, token = client_settings()
+    if os.environ.get("EARSHOT_MAP_CONFIG"):
+        # Resolve only the explicit credential: an empty or whitespace-only
+        # value must not fall back to the relay owner's EARSHOT_RELAY_TOKEN.
+        from .config import env
+        explicit = env("EARSHOT_API_TOKEN")
+        if not explicit:
+            raise ConfigError("map-enabled stdio MCP requires a non-empty EARSHOT_API_TOKEN or EARSHOT_API_TOKEN_FILE")
+        url, token = client_settings({**os.environ, "EARSHOT_API_TOKEN": explicit,
+                                      "EARSHOT_API_TOKEN_FILE": "", "EARSHOT_RELAY_TOKEN": ""})
+    else:
+        url, token = client_settings()
     run_stdio(url, token)
     return EXIT_OK
 
