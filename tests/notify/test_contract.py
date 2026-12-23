@@ -54,6 +54,16 @@ def test_speech_and_callback():
     with pytest.raises(TypeError): resolve(snapshot(), {}, sound_available=callback)
 
 
+@pytest.mark.parametrize('speech', ['', ' \n\t', None, 17])
+def test_empty_or_invalid_selected_speech_refuses_without_fallback(speech):
+    x = copy.deepcopy(V['valid_event'])
+    x['data']['title'] = speech
+    result = resolve(snapshot(), event(x), sound_available=available)
+    assert result.outcome == 'speech_missing'
+    assert result.speech_text is None
+    assert not result.dispatch
+
+
 def test_defaults_and_mixed_sources():
     x = copy.deepcopy(V['approved']); x['rules'] = []
     x['source_defaults'] = [{'source': V['valid_event']['source'], 'action': V['approved']['rules'][0]['action']}]

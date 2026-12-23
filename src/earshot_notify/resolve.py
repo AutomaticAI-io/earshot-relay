@@ -86,6 +86,6 @@ def resolve_occurrence(snapshot, raw, detections, *, sound_available, disabled_s
         outcome = 'sound_unavailable'
     elif act['speech'] != 'none':
         speech = selected.data.get(act['speech'])
-        if not isinstance(speech, str):
+        if not isinstance(speech, str) or not speech.strip():
             outcome = 'speech_missing'; speech = None
     return Decision(outcome, snapshot.revision, rule_id, default_source, selected.id, selected.id, act, speech)
