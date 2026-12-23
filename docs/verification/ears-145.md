@@ -1,44 +1,78 @@
-# EARS-145 checkpoint verification — INCOMPLETE
+# EARS-145 candidate verification
 
-Base: `f0d17233a3b7dd6fba57b7889e1993ca6084ab15`. This is a partial
-checkpoint, not a completed implementation or independent review. The exact
-checkpoint SHA is available from `git log -1 --format=%H` on its branch; this
-file intentionally does not claim its own commit hash.
+Base: `f0d17233a3b7dd6fba57b7889e1993ca6084ab15`; partial checkpoint:
+`db1aec68c33a62183dbe834e115ac1c96432277b`. The final candidate SHA is the
+commit containing this document (`git log -1 --format=%H`). Independent spec and
+quality review are still required; this is author verification only. No push,
+landing, deployment, real source, provider effect or sound was performed.
 
-## Acceptance coverage
+## Acceptance map
 
-1. **Partial:** commitment helper reuses strict full-byte parser. No admission
-   API, transport/version classification or content-free classification wrapper.
-2. **Partial:** canonical bytes and SHA-256 tag/digest cover full JSON, named
-   UUIDs, exact Decimal values, keys and extensions. Tests cover representative
-   vectors and mutations. Not stored durably and not exhaustively verified.
-3. **Not implemented:** transactional pin, persisted inputs and provenance,
-   capacity reservation, approval race and recovery.
-4. **Not implemented:** atomic per-occurrence/install accounting or limit tests.
-5. **Not implemented:** validated classification/causation, closure and races.
-6. **Not implemented:** atomic decision/outbox, crash tests and terminal cleanup.
-7. **Not implemented:** policy gate; no source is enabled.
-8. **Not implemented:** persistent dedup/tombstones and conflict decisions.
-9. **Not implemented:** independent continuity witness, rollback, repair/reset.
-10. **Partial:** no runtime routes touched; test suite result below. Isolation,
-    access-control, retention, repair and source-owner compatibility remain open.
+1. `admission.py` uses strict `parse_event` over original bytes and returns
+   content-free invalid, unsupported and too-large classifications; see
+   `test_permanent_classification_is_content_free_and_never_mutates_on_invalid`.
+   Authentication, negotiation and streaming are EARS-146.
+2. `admission_commitment.py`, `test_admission_commitment.py`: full JSON, including
+   time/extensions, UUID normalization, exact numeric equivalents, hard-coded
+   canonical bytes/digest, ordering and changed content. `test_pin_restart...`
+   exercises durable retry and conflict.
+3. `test_approval_admission_cross_process_lock_order` pauses real concurrent
+   processes at the SQLite transaction boundary in both commit orders; restart,
+   input, provenance, deadline and revision pin are exercised in
+   `test_pin_restart_retry_conflict_and_backdated_event`.
+4. `test_actual_event_and_occurrence_limits` admits 64 events of 65,536 bytes
+   each and refuses both event and occurrence overflow; real installation limits
+   of 10,000 occurrences and 256 MiB are tested at and beyond the cap using
+   bulk-inserted synthetic validated input fixtures followed by a real admission.
+   `test_real_multiprocess_same_id_and_capacity_race` tests competing capacity
+   reservations at a reduced test cap. Outbox and tombstone capacity tests use
+   reduced limits. No claim of production load/performance measurement.
+5. `test_arrival_orders_ranking_late_and_unknown_terminal`,
+   `test_missing_origin_quarantine_and_default_policy`, and
+   `test_closure_serializes_racing_late_admission`: linked detections, selected
+   event speech, post-deadline/pre-closure input, quarantine, missing raw, late
+   arrivals and process-serialized closure. Existing resolver tests cover further
+   ordering, defaults and ranking.
+6. `test_process_death_atomic_decision_outbox` kills separate processes before
+   witness, before DB commit and after commit, checks pending/decision/outbox as
+   a unit, and refuses ambiguous witness/DB state. Unknown and cancellation tests
+   show deletion and no repeat claim after reopening. Process termination does not
+   prove physical power-loss durability.
+7. `test_missing_origin_quarantine_and_default_policy` exercises default-deny;
+   `test_policy_rate_refusal_no_outbox_and_missing_speech` covers injected rate
+   refusal and no speech fallback. Ports are fixtures, not real policy/catalog.
+8. Restart retry, changed-content conflict, late and old producer-time cases are
+   in `test_admission_store.py`; tombstone capacity refuses a new input without
+   mutation. Entries are not pruned by time.
+9. `test_rollback_corruption_and_explicit_verified_repair` restores an older
+   internally consistent SQLite backup against the current witness, tests marker
+   corruption and positive/negative repair callbacks. The external verification
+   callback is trusted: actual independent evidence and operator authorization
+   remain installation responsibilities. `docs/notify-admission.md` documents
+   simultaneous DB+witness rollback blindness, backup and reset boundaries.
+10. Independent fixture installations are tested; content-free error checks and
+    retention/security documentation exist. No runtime wiring or existing core
+    file was changed. Real producer compatibility is an owner gate before enablement.
 
-## Checks
+## Executed checks
 
-- `uv sync --locked --extra discovery`: exit 0, Python 3.12.10.
-- `uv run --extra discovery pytest -q tests/notify/test_admission_commitment.py`:
-  9 passed (after final focused test assertion update).
-- `heavy uv run --extra discovery pytest -q`: exit 0, 1961 passed, 7 skipped,
-  6 warnings in 214.20s. Ran before the final added fixed-digest assertion;
-  only that assertion and documentation changed afterward. Skips: one private
-  namespace harness and six optional Docker provider checks.
+- `uv sync --locked --extra discovery`: exit 0 (Python 3.12.10).
+- `heavy uv run --extra discovery pytest -q`: 1982 passed, 7 skipped, 10 warnings,
+  exit 0, 238.90s. One later test-only policy/speech case was added and its owning
+  file rerun; unused imports were removed from admission.py afterward. The rerun
+  `uv run --extra discovery pytest -q tests/notify/test_admission_store.py`
+  returned 7 passed. Skips: private-network harness (1), optional Docker provider
+  checks (6). Warnings are fork deprecations (4 from admission fixture, 6 from
+  existing wake tests).
 - `uv run python scripts/gen_openapi.py --check`: exit 0.
-- Wheel: `uv build --wheel`, isolated `uv venv --python 3.12`,
-  `uv pip install --no-deps`, and outside-tree import and version assertion:
-  exit 0. Also imported `earshot_notify.admission_commitment`.
-- No physical power-loss, actual source, deployment, provider or audio proof.
+- CI-style wheel: `uv build --wheel`, create Python 3.12 venv, `uv pip install
+  --no-deps`, outside-tree import/version assertion and `import
+  earshot_notify.admission`: exit 0.
+- Test suite's existing `tests/conftest.py` replaces `TMPDIR` with its private
+  user-cache test root by default, rather than the parent shell's scratch root.
+  Fixtures were disposable, but this is not a claim they ran under original
+  `$TMPDIR`.
 
-No independent spec or quality review has been performed. Parent must treat this
-as a partial handoff, not a reviewed candidate; no push or landing authorized in
-this phase. Concurrency with EARS-147 may require integrating disjoint changes
-later. No existing core file or public `RevisionStore` API changed here.
+The witness hashes all retained admission rows on each write: bounded storage does
+not imply throughput. No NFR-02 production performance, source compatibility,
+physical storage fault, real policy, live catalog, dispatch or hearing claim.
