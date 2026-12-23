@@ -499,12 +499,17 @@ class AdmissionStore:
             if len(raws) > 1:
                 raise AdmissionError('continuity_unavailable')
             disabled = set()
+            policy_unavailable = False
             for _, event in events:
                 try:
                     if self.policy.source_enabled(self.revisions.installation, event) is not True:
                         disabled.add(event.source)
                 except Exception:
+                    if getattr(self.policy, 'strict_errors', False):
+                        policy_unavailable = True
                     disabled.add(event.source)
+            if policy_unavailable:
+                raise AdmissionError('temporarily_unavailable')
             def available(sound_id):
                 try:
                     return self.sound_available(self.revisions.installation, sound_id) is True
@@ -517,9 +522,20 @@ class AdmissionStore:
                       'default_source': decision.default_source, 'selected_event_id': decision.selected_event_id,
                       'speech_source_id': decision.speech_source_id}
             if decision.dispatch:
+                selected = next(e for _, e in events if e.id == decision.selected_event_id)
                 try:
-                    allowed = self.policy.allow(self.revisions.installation, decision) is True
+                    evaluator = getattr(self.policy, 'evaluate', None)
+                    if callable(evaluator):
+                        policy_result, policy_evidence = evaluator(db, self.revisions.installation, decision, selected.source, self.clock())
+                        public['policy'] = policy_evidence
+                        allowed = policy_result == 'allowed'
+                    else:
+                        policy_result = 'policy_refused'
+                        allowed = self.policy.allow(self.revisions.installation, decision) is True
                 except Exception:
+                    if getattr(self.policy, 'strict_errors', False):
+                        raise AdmissionError('temporarily_unavailable') from None
+                    policy_result = 'policy_unavailable'
                     allowed = False
                 if allowed:
                     payload = _json({'action': decision.action, 'speech_text': decision.speech_text,
@@ -529,7 +545,7 @@ class AdmissionStore:
                         raise AdmissionError('backpressure')
                     db.execute("INSERT INTO admission_outbox VALUES (?,?,'ready',?)", (occurrence, revision, payload))
                 else:
-                    public['outcome'] = 'policy_refused'
+                    public['outcome'] = policy_result
             encoded = _json(public)
             if len(encoded.encode('utf-8')) > 8192:
                 raise AdmissionError('temporarily_unavailable')
@@ -551,13 +567,18 @@ class AdmissionStore:
             db.execute("UPDATE admission_outbox SET state='inflight' WHERE occurrence_id=?", (occurrence,))
             return json.loads(row[1])
 
-    def finish(self, occurrence, outcome):
+    def finish(self, occurrence, outcome, *, evidence=None):
         """Record terminal result and delete protected content; unknown never resends."""
         try:
             occurrence = uuid(occurrence, '/occurrence')
         except ContractError:
             raise AdmissionError('invalid') from None
         if outcome not in ('completed', 'failed', 'unknown', 'cancelled'):
+            raise AdmissionError('invalid')
+        allowed_evidence = {'transport_accepted', 'sound_unavailable', 'sound_invalid',
+                            'sound_unknown', 'seat_unavailable', 'target_refused',
+                            'privacy_refused', 'speech_missing', 'adapter_refused', 'effect_unknown'}
+        if evidence is not None and evidence not in allowed_evidence:
             raise AdmissionError('invalid')
         with self._transaction() as db:
             stored = db.execute('SELECT decision FROM admission_occurrences WHERE occurrence_id=?', (occurrence,)).fetchone()
@@ -575,5 +596,7 @@ class AdmissionStore:
                 outcome = 'unknown'
             db.execute('DELETE FROM admission_outbox WHERE occurrence_id=?', (occurrence,))
             decision['dispatch_outcome'] = outcome
+            if evidence is not None and not (outcome == 'unknown' and evidence != 'effect_unknown'):
+                decision['dispatch_evidence'] = evidence
             db.execute('UPDATE admission_occurrences SET decision=? WHERE occurrence_id=?', (_json(decision), occurrence))
             return decision
