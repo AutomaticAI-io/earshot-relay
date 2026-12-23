@@ -1,8 +1,11 @@
 # EARS-145 candidate verification
 
 Base: `f0d17233a3b7dd6fba57b7889e1993ca6084ab15`; partial checkpoint:
-`db1aec68c33a62183dbe834e115ac1c96432277b`. The final candidate SHA is the
-commit containing this document (`git log -1 --format=%H`). Independent spec and
+`db1aec68c33a62183dbe834e115ac1c96432277b`; implementation candidate:
+`4b721e4d4025989b5416b84cc21620ade7fa2c1f`. Merged current main
+`089deb088f89b64d4768f6a1f55561444b57070c` into tested integration checkpoint
+`32445078fd69885bb43b065d5de492ccc6c705e8`. This evidence-only commit does
+not alter tested executable, test or contract bytes. Independent spec and
 quality review are still required; this is author verification only. No push,
 landing, deployment, real source, provider effect or sound was performed.
 
@@ -55,6 +58,14 @@ landing, deployment, real source, provider effect or sound was performed.
     file was changed. Real producer compatibility is an owner gate before enablement.
 
 ## Executed checks
+
+Integration checkpoint `32445078fd69885bb43b065d5de492ccc6c705e8`:
+`heavy uv run --extra discovery pytest -q tests/notify` returned 208 passed,
+4 fork-deprecation warnings, exit 0 in 19.69s; `uv run python
+scripts/gen_openapi.py --check` returned exit 0. The integration tree matches
+`git merge-tree --write-tree` of the prior candidate and main; imported revision
+store files equal main and owned admission code/tests equal the prior candidate.
+The full suite below predates this merge and is not a combined-tree full gate.
 
 - `uv sync --locked --extra discovery`: exit 0 (Python 3.12.10).
 - `heavy uv run --extra discovery pytest -q`: 1982 passed, 7 skipped, 10 warnings,
