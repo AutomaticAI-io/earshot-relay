@@ -1,0 +1,11 @@
+# EARS-146 unfinished source checkpoint
+
+This branch is **not an implementation candidate and must not be landed**. It contains only a transport-independent ingress primitive and unit tests; no HTTP route, installation configuration, host CLI, OpenAPI update, or integration tests exist here yet.
+
+Base: relay `ecce8d28edc6f986923ec2c6a3eff1580625fe49`; host `395d0e7e06cd1734afa7e8c506254e886b383119`. Separate worktrees were created from freshly fetched `origin/main`; no foreign shared-root changes were imported. The host worktree remains unmodified.
+
+The primitive checks exact unparameterized v1 media type, parses the event before a fail-closed explicit source authorization callback, passes the original bytes to the admission store, and maps its durable result to content-free coarse outcomes. It is not wired to either transport. The authorization callback does not replace the actual host EARS-147 or relay bearer authentication; those integrations are outstanding. The admission policy operates during closure, not ingress; adapters must not confuse source authentication with the source/rate policy port or claim default-deny means the admission call itself refuses storage.
+
+A clean-environment `unittest` run using the relay's existing interpreter with isolated explicit worktree source paths passed 5 tests. These tests use an in-memory stub, not an actual HTTP server or persistent store; they prove no durability, framing, installation independence, seat behavior, device output, or regression compatibility. No full suite, wheel smoke, generated OpenAPI check, or independent review ran.
+
+Next owner: coding worker. Reconcile the evolving EARS-145/EARS-147 owner changes first, especially the shared-root concurrent edits, using committed owner results, not uncommitted files. Finish both independently configured services and host CLI, explicitly authenticate and authorize sources at real boundaries, and implement framing, storage setup, policy wiring, OpenAPI and documented operations. Run the ticket's synthetic real-boundary matrices and isolated regression gates before giving the exact completed candidates to the parent for independent review. Do not enable delivery, publish, or merge this checkpoint.
