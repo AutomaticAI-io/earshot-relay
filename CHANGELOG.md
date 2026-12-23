@@ -7,8 +7,19 @@ receipts describe device playback, never that a person heard anything.
 
 ### Added
 
+- Notification events in, no sound out yet (N1-B to N1-F: EARS-143 to EARS-147, EARS-164). The relay serves
+  `POST /v1/events` and the host map service serves `POST /events` (`earshot notify` on the host). These event
+  endpoints authenticate the caller, check its source grant, admit each event durably and idempotently, and answer
+  `202`. A `202` means the event was admitted, not delivered: the policy port denies by default, and seat dispatch
+  (EARS-148) and the journal (EARS-149) haven't landed. Also added: a durable revision store with operator approval;
+  map controls over HTTP, CLI and MCP, where a lost or ambiguous submit reports `unknown` and tells you how to
+  reconcile; and a licensed starter catalog with upload and preview. That catalog includes `school-bell-v2`, a
+  re-struck clapper bell; `school-bell` keeps its bytes, and a new starter never takes an ID an upload already owns.
+  See [docs/event-doors.md](docs/event-doors.md), [docs/notify-admission.md](docs/notify-admission.md),
+  [docs/notify-revisions.md](docs/notify-revisions.md), [docs/map-controls.md](docs/map-controls.md) and
+  [docs/notification-catalog.md](docs/notification-catalog.md).
 - `earshot_notify`, the shared notification-sound resolver core (EARS-142, N1-A). It is a stdlib-only package
-  shipped in this wheel and **disabled**: no relay route, CLI or MCP tool imports it yet. It strictly parses
+  shipped in this wheel. The event endpoints above import it, but no sound is delivered yet. It strictly parses
   `earshot.event.v1` (with `subject` and `correlationid` required) and approved `sound-map.v1` snapshots, using exact
   decimal numbers and refusing duplicate keys, unknown versions and unknown fields. It resolves an event, or a causal
   candidate set, to one deterministic decision: `matched`, `default`, `unmatched`, `source_disabled`,
