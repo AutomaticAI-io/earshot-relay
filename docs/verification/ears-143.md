@@ -1,4 +1,4 @@
-# EARS-143 verification — source candidate, independent review pending
+# EARS-143 verification — reviewed source, integration review pending
 
 Scope: isolated, unwired `earshot_notify` library and private SQLite fixtures.
 No HTTP/CLI/MCP route, runtime import, deployment, catalog, device, Bloodbank
@@ -82,5 +82,28 @@ From the worktree CWD above, on the repaired source:
 - `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$PWD/src" /home/delorenj/code/earshot-relay/.venv/bin/python scripts/gen_openapi.py --check && git diff --check`: exit 0.
 - Built with `uv build --wheel --out-dir "$TMPDIR/ears-143-repair-wheel"`, installed without dependencies into `$TMPDIR/ears-143-repair-venv`, and imported `earshot_notify.store` from `$TMPDIR`: exit 0; the import came from the installed scratch wheel.
 
-Independent re-review of this repair remains outstanding. No direct device,
-real catalog, provider Docker or private-network proof is implied.
+## Independent verdict and integrated candidate
+
+Independent review of exact `4d3b012174b5102e3c7da72225452d0346cf5080`
+returned **PASS, no blocking findings**; the verbatim report is
+`docs/verification/ears-143-independent-review.md`. The parent separately
+reported its full relay run on that exact candidate: exit 0, 1943 passed,
+7 skipped, 6 warnings in 206.17s. That is parent-reported evidence, not the
+independent reviewer's own full-suite run.
+
+Fetched `origin/main` at `5d6f8fcf04a27ec8981feba0039fe453b8071634` and
+merged it without conflicts in the isolated worktree, producing merge commit
+`7079187c7bd48912cff3bc9abc0f76deafd765b0`. Its delta from `4d3b012` is
+EARS-144 catalog, media, assets, generator, tests and documentation only. The
+reviewed EARS-143 executable and test paths have zero diff from `4d3b012`.
+The combined tree was checked in the worktree CWD above:
+
+- `heavy env PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$PWD/src" /home/delorenj/code/earshot-relay/.venv/bin/python -m pytest -p no:cacheprovider -q`: exit 0, **1950 passed, 7 skipped, 6 fork warnings in 214.43s**. Skips: one private-network harness and six opt-in Docker provider tests.
+- `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$PWD/src" /home/delorenj/code/earshot-relay/.venv/bin/python scripts/gen_openapi.py --check` and `git diff --check 4d3b012174b5102e3c7da72225452d0346cf5080 HEAD`: exit 0.
+- Worktree Python imported `earshot_notify.store`, `.catalog` and `.media` from this worktree's `src` paths: exit 0.
+- `uv build --wheel --out-dir "$TMPDIR/ears-143-integrated-wheel"`, `uv venv "$TMPDIR/ears-143-integrated-venv"`, and `uv pip install --python "$TMPDIR/ears-143-integrated-venv/bin/python" --no-deps "$TMPDIR"/ears-143-integrated-wheel/*.whl` followed by importing all three modules from `$TMPDIR`: exit 0; all imported from the scratch installed wheel.
+
+The combined delta still requires the parent's narrow integration review before
+landing. Catalog and store imports together do not prove live catalog/device
+integration, deployment, provider Docker behavior, physical power-loss
+behavior, or private-network behavior.
