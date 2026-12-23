@@ -163,7 +163,7 @@ def test_bad_events(case):
 
 
 def test_subprocess_runtime_import_isolation():
-    code = "import sys; import earshot_relay.api, earshot_relay.cli, earshot_relay.mcp_server; assert 'earshot_notify' not in sys.modules"
+    code = "import sys; import earshot_relay.api, earshot_relay.cli, earshot_relay.mcp_server; assert not any(name == 'earshot_notify' or name.startswith('earshot_notify.') for name in sys.modules)"
     subprocess.run([sys.executable, '-c', code], cwd=ROOT, check=True, env=os.environ.copy())
 
 

@@ -1,32 +1,64 @@
-# EARS-143 implementation checkpoint — incomplete
+# EARS-143 verification — source candidate, independent review pending
 
-This is **not** an acceptance report. The only implementation in this checkpoint
-is `earshot_notify.changes.materialize`, a pure proposal materialization helper.
-It has no persistence, activation or authorization and must not be treated as a
-revision store. No runtime imports or routes were added.
+Scope: isolated, unwired `earshot_notify` library and private SQLite fixtures.
+No HTTP/CLI/MCP route, runtime import, deployment, catalog, device, Bloodbank
+publication or delivery integration is claimed. The consumer/trust contract is
+in `docs/notify-revisions.md`.
 
-## What was verified
+## Acceptance evidence
 
-All commands ran from the isolated relay worktree at
+1. **Store:** `test_vector_rejection_partial_approval_undo_and_restart` and
+   `test_isolation_and_not_earlier_undo`; bootstrap and cross-record invariants
+   are replayed on open and reads by `RevisionStore._audit`. SQLite WAL and
+   IMMEDIATE transactions are exercised by the process tests below.
+2. **Proposals:** `test_changes_checkpoint.py` exercises closed changes,
+   uniqueness, replacement, append, absent delete, target matching, selection
+   and exact decimal values. `test_unrelated_rules_and_defaults_remain` exercises
+   materialization in the transactional store.
+3. **Approval:** `test_vector_rejection_partial_approval_undo_and_restart`,
+   `test_invalid_selection_is_definite_refusal`, `test_consent_fails_closed`,
+   `test_absent_selection_never_means_all`,
+   `test_reserved_intent_cannot_be_substituted`, and
+   `test_stale_reject_uses_original_base_and_disposition_once`.
+4. **Rejection:** vector and stale rejection tests above, plus
+   `test_real_process_approve_reject_race`.
+5. **Undo:** vector, `test_isolation_and_not_earlier_undo`,
+   `test_real_process_approval_undo_cas_race` and
+   `test_real_process_two_undo_cas_race`.
+6. **Activation:** `test_full_snapshot_activation_fails_closed` and
+   `test_undo_checks_full_restored_snapshot`; ports are fixtures only.
+7. **Atomicity/restart/isolation:** real spawned-process approve/reject,
+   approval/undo and undo/undo races; `test_real_inflight_reader_and_fence`;
+   `test_process_crash_before_and_after_commit`; restart in vector and crash
+   tests; `test_cross_record_corruption_fails_closed`; separate-installation
+   test. EARS-145 pinning is not implemented: only a common SQLite transaction
+   boundary is available for future integration.
+8. **Reconciliation:** `test_fencing_never_reexecutes_and_exact_attribution`,
+   `test_reserved_intent_cannot_be_substituted`,
+   `test_unavailable_store_reconcile_is_unknown`, `test_fence_refuses_while_writer_inflight`,
+   `test_real_inflight_reader_and_fence`, `test_lost_commit_response_reconciles_exact_revision`
+   and both crash points. Read-only lookup never treats absence or pending as
+   not-applied; explicit `fence` serializes against writers.
+9. **Vectors/regressions:** closed revision sequence in the vector test uses the
+   documented build rule and compares the approved result to `vectors.json`;
+   rejected 3, partial 5 and undo 6 are checked. No sample event is used here;
+   existing event tests explicitly account for its missing required subject and
+   correlation ID. Corrupt pointer, snapshot, variant, version, receipt and
+   intent are tested. `test_subprocess_runtime_import_isolation` checks all
+   `earshot_notify` submodules remain absent after runtime imports.
+
+## Commands and results
+
+CWD for all commands unless noted:
 `/home/delorenj/code/earshot-relay/.worktrees/ears-143-revision-store`.
+The shared root virtualenv was used with `PYTHONPATH="$PWD/src"`; an earlier
+import-path probe confirmed the package came from this worktree.
 
-- `PYTHONPATH="$PWD/src" /home/delorenj/code/earshot-relay/.venv/bin/python -m pytest -q tests/notify/test_changes_checkpoint.py`: exit 0, 15 passed. Covers ordered selected materialization, unrelated defaults, replacement, append, delete, malformed/duplicate changes and selections, and exact numeric preservation. This is part of AC 2 and 9, not the complete criteria.
-- `heavy env PYTHONPATH="$PWD/src" /home/delorenj/code/earshot-relay/.venv/bin/python -m pytest -q`: exit 0, 1881 passed, 7 skipped, 6 fork deprecation warnings. One test requires the private-network namespace harness; six provider compatibility tests require opt-in Docker. Neither was run.
+- `PYTHONPATH="$PWD/src" /home/delorenj/code/earshot-relay/.venv/bin/python -m pytest -q tests/notify`: exit 0, 138 passed.
+- `heavy env PYTHONPATH="$PWD/src" /home/delorenj/code/earshot-relay/.venv/bin/python -m pytest -q`: exit 0, 1916 passed, 7 skipped, 6 fork deprecation warnings, 206.09s. One private-network namespace harness test and six opt-in Docker provider tests skipped; Docker/service changes were out of scope.
 - `PYTHONPATH="$PWD/src" /home/delorenj/code/earshot-relay/.venv/bin/python scripts/gen_openapi.py --check`: exit 0.
-- `uv build --wheel --out-dir "$TMPDIR/ears-143-wheel"`, `uv venv "$TMPDIR/ears-143-wheel-venv"`, and `uv pip install --python "$TMPDIR/ears-143-wheel-venv/bin/python" --no-deps "$TMPDIR"/ears-143-wheel/*.whl`: exit 0; from scratch the installed interpreter imported `earshot_notify.changes` from the scratch wheel venv.
-- Worktree import verified `earshot_notify.__file__` resolved to this worktree's `src/earshot_notify/__init__.py`, not the main checkout.
+- `uv build --wheel --out-dir "$TMPDIR/ears-143-final-wheel"`, `uv venv "$TMPDIR/ears-143-final-venv"`, `uv pip install --python "$TMPDIR/ears-143-final-venv/bin/python" --no-deps "$TMPDIR"/ears-143-final-wheel/*.whl`, then from `$TMPDIR` import `earshot_notify.store`: exit 0; import resolved to the scratch venv installed wheel.
+- `git diff --check`: exit 0.
 
-## Remaining work — all blocking
-
-AC 1 and 3–8 are unimplemented: canonical installation-scoped SQLite store,
-closed cross-record validation, immutable history, explicit trusted consent,
-transactional CAS dispositions, activation checks, crash-safe exact-submission
-reconciliation and process concurrency/isolation. AC 2 still needs a store
-transaction and validation across proposal/base records; AC 9 still needs the
-full closed vector, corruption, race, crash, restart and runtime-isolation tests.
-No catalog or device adapters are provided or claimed.
-
-The reconciliation protocol must fence a submission before declaring it
-not-applied: the mere absence of a committed revision under a normal read does
-not prove an in-flight writer cannot subsequently commit. Design and test that
-protocol before exposing any mutation API. Independent review remains required.
+No direct device, real catalog, provider Docker or private-network proof is
+implied. Independent review of the exact candidate commit remains outstanding.
