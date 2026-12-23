@@ -31,11 +31,14 @@ async def _send(client, method, path, headers, **kwargs):
     if response.status_code >= 400:
         raise ToolError("map request refused")
     try:
-        return response.json()
+        data = response.json()
     except ValueError:
+        data = None
+    if not isinstance(data, dict):
         if method == "POST":
-            raise _Ambiguous("response_unreadable") from None
-        raise ToolError("map service unavailable") from None
+            raise _Ambiguous("response_unreadable")
+        raise ToolError("map service returned an unexpected response")
+    return data
 
 
 def _path(installation, map_name):
@@ -59,9 +62,13 @@ def install_tools(mcp, call):
     async def map_submit(installation: str, map_name: str, submission_id: str,
                          operation: str, intent: dict, proof: str | None = None) -> dict:
         try:
-            return await call("POST", _path(installation, map_name) + "/submissions",
-                              json={"submission_id": submission_id, "operation": operation,
-                                    "intent": intent, "proof": proof})
+            result = await call("POST", _path(installation, map_name) + "/submissions",
+                                json={"submission_id": submission_id, "operation": operation,
+                                      "intent": intent, "proof": proof})
+            if not (isinstance(result, dict) and result.get("submission_id") == submission_id
+                    and result.get("status") in ("applied", "refused", "not-applied", "unknown")):
+                raise _Ambiguous("response_unreadable")
+            return result
         except _Ambiguous as exc:
             # Possibly committed: report unknown and how to reconcile, never failure.
             return {"installation": installation, "map": map_name, "submission_id": submission_id,

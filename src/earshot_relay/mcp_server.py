@@ -315,8 +315,20 @@ def build_mcp(backend: Backend, *, alarm_allowed: bool, map_enabled: bool = Fals
                 "speech": s["speech"], "receipts": receipts}
 
     if map_enabled:
-        from earshot_maps.map_mcp import install_tools
-        install_tools(mcp, backend._call)
+        from earshot_maps.map_mcp import _send, install_tools
+
+        async def map_call(method: str, path: str, **kwargs) -> dict:
+            # Same caller credential rule as Backend._call, but mutation
+            # transport failures stay distinguishable as unknown outcomes.
+            headers = {}
+            if backend.caller_context:
+                token = current_token.get()
+                if not token:
+                    raise ToolError("unauthorized: caller credential is unavailable")
+                headers = {"Authorization": f"Bearer {token}"}
+            return await _send(backend.client, method, path, headers, **kwargs)
+
+        install_tools(mcp, map_call)
     return mcp
 
 

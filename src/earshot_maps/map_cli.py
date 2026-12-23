@@ -33,6 +33,14 @@ def _unknown(a, reason):
                           + " --submission-id " + a.submission_id)}
 
 
+RECEIPT_STATUSES = frozenset({"applied", "refused", "not-applied", "unknown"})
+
+
+def _receipt(result, submission_id):
+    return (isinstance(result, dict) and result.get("submission_id") == submission_id
+            and result.get("status") in RECEIPT_STATUSES)
+
+
 def _parser():
     p = argparse.ArgumentParser(prog="earshot map")
     sub = p.add_subparsers(dest="command", required=True)
@@ -133,6 +141,11 @@ def main(argv=None):
             return EXIT_UNKNOWN
         if method == "POST" and response.status_code >= 500:
             result = {**_unknown(a, "server_error"), "server": result}
+        elif method == "POST" and response.status_code < 400 and not _receipt(result, a.submission_id):
+            # A success code without a usable receipt proves nothing.
+            result = _unknown(a, "response_unreadable")
+        elif not isinstance(result, dict):
+            result = {"status": "error", "detail": "unexpected response"}
         print(json.dumps(result, ensure_ascii=False))
         if response.status_code < 400 and result.get("status", "applied") == "applied":
             return 0
