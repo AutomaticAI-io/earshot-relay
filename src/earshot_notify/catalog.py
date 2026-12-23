@@ -15,7 +15,10 @@ STARTERS = {
     'school-bell': ('Synthetic school bell', 'd9302a6f617bf0de47fb803605b7f43825229a90a4b4905c4fdabdcda09a2ccd'),
     'chime': ('Synthetic three-note chime', 'af52244b43de03abcad349695089eaf69bb469bf6be275058b4f7eda2c2dd88c'),
     'deploy-whoosh': ('Synthetic deploy whoosh', 'e16e1e6955aec015dee00ea63efd985dc4637d1270a45aa1f9bc8be280d2ff1b'),
+    'school-bell-v2': ('Synthetic rapidly re-struck clapper bell', 'a8ab1c13e7e3982032071c022e2744332340e2e6450c82fbc05d842e6055655a'),
 }
+# Legacy IDs were inserted directly before collision-safe upgrade binding existed.
+LEGACY_STARTERS = frozenset(('school-bell', 'chime', 'deploy-whoosh'))
 
 
 @dataclass(frozen=True)
@@ -45,9 +48,24 @@ class Catalog:
         else:
             os.close(fd)
         with self._connect() as db:
+            # Serialize competing initializers and uploads while selecting permanent IDs.
+            db.execute('BEGIN IMMEDIATE')
             db.execute('CREATE TABLE IF NOT EXISTS sounds (id TEXT PRIMARY KEY, description TEXT NOT NULL, kind TEXT NOT NULL, media_type TEXT NOT NULL, digest TEXT NOT NULL, payload BLOB)')
-            for sound_id, (description, digest) in STARTERS.items():
-                db.execute('INSERT OR IGNORE INTO sounds VALUES (?, ?, ?, ?, ?, NULL)', (sound_id, description, 'packaged', MEDIA_TYPE, digest))
+            db.execute('CREATE TABLE IF NOT EXISTS starter_bindings (asset_id TEXT PRIMARY KEY, sound_id TEXT NOT NULL UNIQUE)')
+            for asset_id, (description, digest) in STARTERS.items():
+                if asset_id in LEGACY_STARTERS:
+                    db.execute('INSERT OR IGNORE INTO sounds VALUES (?, ?, ?, ?, ?, NULL)', (asset_id, description, 'packaged', MEDIA_TYPE, digest))
+                    continue
+                if db.execute('SELECT 1 FROM starter_bindings WHERE asset_id=?', (asset_id,)).fetchone():
+                    continue
+                candidate = asset_id
+                suffix = 0
+                while db.execute('SELECT 1 FROM sounds WHERE id=?', (candidate,)).fetchone():
+                    suffix += 1
+                    ending = '-' + str(suffix)
+                    candidate = asset_id[:64-len(ending)] + ending
+                db.execute('INSERT INTO sounds VALUES (?, ?, ?, ?, ?, NULL)', (candidate, description, 'packaged', MEDIA_TYPE, digest))
+                db.execute('INSERT INTO starter_bindings VALUES (?, ?)', (asset_id, candidate))
 
     @contextmanager
     def _connect(self):
@@ -111,10 +129,12 @@ class Catalog:
                         return Result(sound_id, 'invalid', 'Restore the original upload from backup.', description, media_type, digest)
                     data = db.execute('SELECT payload FROM sounds WHERE id=?', (sound_id,)).fetchone()[0]
                 elif kind == 'packaged':
-                    if sound_id not in STARTERS or digest != STARTERS[sound_id][1] or media_type != MEDIA_TYPE:
+                    binding = db.execute('SELECT asset_id FROM starter_bindings WHERE sound_id=?', (sound_id,)).fetchone()
+                    asset_id = binding[0] if binding else sound_id
+                    if asset_id not in STARTERS or digest != STARTERS[asset_id][1] or media_type != MEDIA_TYPE:
                         return Result(sound_id, 'invalid', 'Restore the original catalog and package.', description, media_type, digest)
                     try:
-                        with resources.files('earshot_notify').joinpath('assets', sound_id + '.wav').open('rb') as stream:
+                        with resources.files('earshot_notify').joinpath('assets', asset_id + '.wav').open('rb') as stream:
                             data = read_bounded(stream)
                     except FileNotFoundError:
                         return Result(sound_id, 'unavailable', 'Reinstall the package containing the original asset.', description, media_type, digest)

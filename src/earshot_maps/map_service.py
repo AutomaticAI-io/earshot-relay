@@ -63,12 +63,20 @@ class MapService:
             result["status"] = "unknown"
         return result
 
-    def _not_executed(self, result, submission_id, detail):
+    def _not_executed(self, credential, result, submission_id, detail):
         """This request was not executed; report the ID's own evidence, never contradict it.
 
         `refused` is returned only when no receipt holds the ID. A reused ID
         reports its durable receipt, or `unknown` while pending/unavailable.
+        Receipt evidence needs the separate reconcile permission; without it the
+        answer is `unknown`, which neither contradicts nor discloses a receipt.
+        The receipt belongs to the original submission, so this request's
+        operation is reported separately as `request_operation`.
         """
+        operation = result.pop("operation", None)
+        result["request_operation"] = operation
+        if self.authorize(credential, self.installation, self.map_name, "reconcile") is not True:
+            return {**result, "status": "unknown", "request_error": detail}
         try:
             if not self.store.known(submission_id):
                 return {**result, "status": "refused", "detail": detail}
@@ -78,7 +86,7 @@ class MapService:
         except (ContractError, ValueError, TypeError):
             return {**result, "status": "refused", "detail": detail}
         except (UnknownOutcome, OSError):
-            return {**result, "status": "unknown", "detail": detail}
+            return {**result, "status": "unknown", "request_error": detail}
         return {**result, **receipt, "request_error": detail}
 
     def submit(self, credential, installation, map_name, submission_id, operation, intent, proof=None):
@@ -86,7 +94,7 @@ class MapService:
         result.update(submission_id=submission_id, operation=operation)
         if (operation not in _OPERATIONS or not isinstance(intent, dict)
                 or set(intent) != _OPERATIONS[operation]):
-            return self._not_executed(result, submission_id, "invalid_intent")
+            return self._not_executed(credential, result, submission_id, "invalid_intent")
         try:
             encoded = json.dumps({"operation": operation, **intent}, ensure_ascii=False,
                                  separators=(",", ":"), allow_nan=False)
@@ -94,7 +102,7 @@ class MapService:
         except (Refused, ContractError, ValueError, TypeError) as exc:
             # Nothing was reserved by this request; a reused ID may already
             # have committed or still have a writer.
-            return self._not_executed(result, submission_id, str(exc) or "invalid_intent")
+            return self._not_executed(credential, result, submission_id, str(exc) or "invalid_intent")
         except (UnknownOutcome, OSError):
             return {**result, "status": "unknown"}
         try:

@@ -189,3 +189,30 @@ def test_unexpected_commitment_failure_is_content_free(tmp_path, monkeypatch):
     with pytest.raises(AdmissionError) as exc:
         store.admit(body(1), kind='raw', provenance='fixture')
     assert str(exc.value) == 'temporarily_unavailable'
+
+
+def test_damaged_admission_table_page_is_store_corrupt(tmp_path):
+    revisions, store = setup(tmp_path)
+    store.admit(body(1), kind='raw', provenance='fixture')
+    with revisions._connection() as db:
+        db.execute('PRAGMA wal_checkpoint(TRUNCATE)')
+        size = db.execute('PRAGMA page_size').fetchone()[0]
+        root = db.execute("SELECT rootpage FROM sqlite_master WHERE name='admission_inputs'").fetchone()[0]
+    assert root > 1
+    with open(revisions.path, 'r+b') as handle:
+        handle.seek((root - 1) * size)
+        handle.write(b'\xff' * 16)
+    with pytest.raises(AdmissionError, match='store_corrupt'):
+        store.admit(body(2), kind='raw', provenance='fixture')
+
+
+def test_reopening_a_damaged_store_is_store_corrupt(tmp_path):
+    revisions, store = setup(tmp_path)
+    store.admit(body(1), kind='raw', provenance='fixture')
+    for suffix in ('-wal', '-shm'):
+        if os.path.exists(revisions.path + suffix):
+            os.remove(revisions.path + suffix)
+    with open(revisions.path, 'r+b') as handle:
+        handle.write(b'\0' * 100)
+    with pytest.raises(AdmissionError, match='store_corrupt'):
+        AdmissionStore(revisions, tmp_path / 'witness')

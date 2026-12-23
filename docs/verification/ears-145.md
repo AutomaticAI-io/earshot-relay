@@ -138,3 +138,17 @@ fixed in the follow-up commit:
 Regression tests in `tests/notify/test_admission_review_repairs.py` fail on
 `d51d0cf` and pass on the fix. Notify suite: 250 passed. Full relay suite:
 2046 passed, 7 skipped.
+
+### Fix re-review, round two
+
+An independent re-review of the fix found two places where corruption was
+still not classified as `store_corrupt`:
+
+- A damaged admission-table page surfaced inside the `_verify` audit as
+  `continuity_unavailable`.
+- Reopening a damaged store leaked a raw `Corrupt`.
+
+Both are fixed, along with the `initialize` and `repair` boundaries. Tests:
+`test_damaged_admission_table_page_is_store_corrupt` and
+`test_reopening_a_damaged_store_is_store_corrupt`. Full relay suite: 2059
+passed, 7 skipped.

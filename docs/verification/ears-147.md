@@ -82,3 +82,21 @@ defects. All are fixed in the follow-up commit, with regression tests in
 
 Full relay suite: 2046 passed, 7 skipped. OpenAPI check and `git diff --check`
 pass.
+
+### Fix re-review, round two
+
+An independent re-review of the first fix found four more gaps. All are fixed:
+
+- **Relay MCP still reported errors for ambiguous submits.** Relay HTTP and stdio
+  map tools now use the same ambiguity-aware transport as the host.
+- **A receipt was attributed to the new request's operation.** The receipt is now
+  reported without `operation`, and this request's operation is reported as
+  `request_operation`.
+- **Receipt disclosure bypassed the reconcile permission.** Without that
+  permission the answer is now `unknown`.
+- **Success responses without a valid receipt were trusted.** A success code
+  with no valid receipt for the submission ID (`{}`, `[]` or a missing ID)
+  printed success or crashed the CLI and MCP. Both now report `unknown`.
+
+Tests are in `tests/notify/test_map_review_repairs.py` under round two. Full
+relay suite: 2059 passed, 7 skipped.
