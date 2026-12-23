@@ -61,6 +61,38 @@ def test_limits_and_rejection_never_publishes(tmp_path):
     assert c.check('interrupted').status == 'unavailable'
 
 
+def test_riff_odd_pcm_padding_upload_and_preview(tmp_path):
+    c = Catalog(tmp_path/'catalog')
+    # One unsigned 8-bit mono PCM frame. The data chunk's size excludes the
+    # alignment byte; RIFF's size includes it. Pad content is unspecified.
+    header = struct.pack('<4sI4s4sIHHIIHH4sI', b'RIFF', 38, b'WAVE',
+                         b'fmt ', 16, 1, 1, 8000, 8000, 1, 8, b'data', 1)
+    padded = header + b'\x80\xa5'
+    assert len(padded) == 46 and struct.unpack_from('<I', padded, 4)[0] == len(padded)-8
+    assert struct.unpack_from('<I', padded, 40)[0] == 1
+    malformed = {
+        'missing-pad': padded[:-1],
+        'missing-pad-riff-adjusted': padded[:4] + struct.pack('<I', 37) + padded[8:-1],
+        'riff-excludes-pad': padded[:4] + struct.pack('<I', 37) + padded[8:],
+        'data-includes-pad': padded[:40] + struct.pack('<I', 2) + padded[44:] + b'\0',
+        'extra-pad': padded + b'\0',
+    }
+    for sound_id, data in malformed.items():
+        with pytest.raises(MediaError):
+            c.upload(sound_id, 'Malformed', io.BytesIO(data), 'audio/wav')
+        assert c.preview(sound_id).status == 'unavailable'
+        assert not c.sound_available(sound_id)
+        assert sound_id not in {item.sound_id for item in c.list()}
+    result = c.upload('odd-frame', 'One frame', io.BytesIO(padded), 'audio/wav')
+    assert result.status == 'available' and result.data == padded
+    preview = Catalog(tmp_path/'catalog').preview('odd-frame')
+    assert preview.status == 'available' and preview.data == padded
+    assert preview.digest == sha256(padded).hexdigest()
+    assert c.sound_available('odd-frame')
+    with wave.open(io.BytesIO(preview.data), 'rb') as decoded:
+        assert decoded.getnframes() == 1 and decoded.readframes(2) == b'\x80'
+
+
 def test_corruption_and_unknown_are_distinct(tmp_path, monkeypatch):
     c = Catalog(tmp_path/'a')
     c.upload('u', 'Uploaded', io.BytesIO(pcm()), 'audio/wav')

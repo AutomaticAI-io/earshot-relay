@@ -43,8 +43,10 @@ def validate_wav(data, media_type):
         raise MediaError('unsupported PCM format')
     if align != channels * bits // 8 or byte_rate != rate * align:
         raise MediaError('inconsistent PCM format')
-    if length == 0 or length % align or len(data) != 44 + length or size != len(data)-8:
-        raise MediaError('truncated, empty or trailing PCM data')
+    # RIFF chunks are word-aligned: the optional pad is outside the data size,
+    # but inside RIFF's size. Its byte value is unspecified.
+    if length == 0 or length % align or len(data) != 44 + length + (length & 1) or size != len(data)-8:
+        raise MediaError('truncated, empty, mispadded or trailing PCM data')
     if length > rate * align * MAX_SECONDS:
         raise MediaError('duration limit exceeded')
     return length / byte_rate
