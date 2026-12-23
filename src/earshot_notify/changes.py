@@ -26,21 +26,17 @@ def _encode(value):
     return json.dumps(value, ensure_ascii=True, separators=(',', ':'), allow_nan=False)
 
 
-def materialize(base_json, changes_json, selected_ids=None):
-    """Return (rules, source_defaults) as JSON for changes against an approved base.
+def validate_changes(changes_json):
+    """Validate base-independent proposal change syntax; return parsed changes.
 
-    Both inputs must be JSON bytes or strings, not caller-owned Python objects.
-    If selected_ids is supplied, validate the complete proposal first, then apply
-    exactly that nonempty, unique selection in proposal order. This helper is not
-    an approval or consent boundary and must be called within the future store's
-    transaction after its base/disposition checks.
+    Whether a delete exists and whether the complete resulting snapshot fits
+    are determined only when applying the changes to the actual approved base.
     """
-    load_approved(base_json)
-    base = jsonstrict.loads(base_json, _LIMIT)
     changes = jsonstrict.loads(changes_json, _LIMIT)
     if not isinstance(changes, list) or not changes:
         fail('/changes', 'nonempty_required')
     seen_ids, seen_targets = set(), set()
+    put_rules = 0
     for i, change in enumerate(changes):
         path = f'/changes/{i}'
         obj(change, path, ('id', 'operation', 'target', 'value'))
@@ -62,6 +58,9 @@ def materialize(base_json, changes_json, selected_ids=None):
             if value is not None:
                 fail(path + '/value')
         elif op == 'put_rule':
+            put_rules += 1
+            if put_rules > 1000:
+                fail('/changes', 'too_many_rules')
             rule(value, path + '/value')
             if value['id'] != target:
                 fail(path + '/target', 'target_mismatch')
@@ -71,6 +70,24 @@ def materialize(base_json, changes_json, selected_ids=None):
             action(value['action'], path + '/value/action')
             if value['source'] != target:
                 fail(path + '/target', 'target_mismatch')
+    return changes
+
+
+def validate_selection(ids):
+    if not isinstance(ids, (list, tuple)) or not ids:
+        fail('/approved_change_ids', 'nonempty_required')
+    for change_id in ids:
+        slug(change_id, '/approved_change_ids')
+    if len(set(ids)) != len(ids):
+        fail('/approved_change_ids', 'duplicate')
+
+
+def materialize(base_json, changes_json, selected_ids=None):
+    """Materialize all or a selected subset against an approved base."""
+    load_approved(base_json)
+    base = jsonstrict.loads(base_json, _LIMIT)
+    changes = validate_changes(changes_json)
+    seen_ids = {change['id'] for change in changes}
 
     def apply(chosen):
         rules = deepcopy(base['rules'])
@@ -103,13 +120,8 @@ def materialize(base_json, changes_json, selected_ids=None):
     if selected_ids is None:
         result = all_result
     else:
-        if not isinstance(selected_ids, (list, tuple)) or not selected_ids:
-            fail('/approved_change_ids', 'nonempty_required')
-        for change_id in selected_ids:
-            slug(change_id, '/approved_change_ids')
+        validate_selection(selected_ids)
         selected = set(selected_ids)
-        if len(selected) != len(selected_ids):
-            fail('/approved_change_ids', 'duplicate')
         if not selected <= seen_ids:
             fail('/approved_change_ids', 'not_found')
         result = apply(selected)

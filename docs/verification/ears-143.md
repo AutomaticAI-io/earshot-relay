@@ -60,5 +60,27 @@ import-path probe confirmed the package came from this worktree.
 - `uv build --wheel --out-dir "$TMPDIR/ears-143-final-wheel"`, `uv venv "$TMPDIR/ears-143-final-venv"`, `uv pip install --python "$TMPDIR/ears-143-final-venv/bin/python" --no-deps "$TMPDIR"/ears-143-final-wheel/*.whl`, then from `$TMPDIR` import `earshot_notify.store`: exit 0; import resolved to the scratch venv installed wheel.
 - `git diff --check`: exit 0.
 
-No direct device, real catalog, provider Docker or private-network proof is
-implied. Independent review of the exact candidate commit remains outstanding.
+## Independent-review repair
+
+Review of `d072e18` found malformed/incomplete/extra-field commands could be
+reserved. Shared closed intent validation now runs before reservation writes and
+on audit of every non-bootstrap receipt. `test_reserve_rejects_malformed_intent_without_receipt`
+checks missing and extra fields, booleans, revision bounds, empty/duplicate/bad
+IDs, malformed nested JSON, mismatched/duplicate changes, invalid variants and
+more than 1000 rule puts; it queries SQLite for receipt absence and reopens the
+store. `test_reserve_accepts_closed_intent_without_dynamic_base_checks` verifies
+valid pending intents including unknown bases and absent deletions are accepted;
+those checks remain at execution. `test_invalid_stored_intent_fails_audit_for_every_receipt_status`
+covers corrupt pending, not-applied and applied intents on read and reopen.
+`test_callback_cannot_change_caller_selection_after_consent` covers a separate
+mutable caller-list issue fixed during repair.
+
+From the worktree CWD above, on the repaired source:
+
+- `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$PWD/src" /home/delorenj/code/earshot-relay/.venv/bin/python -m pytest -p no:cacheprovider -q tests/notify`: exit 0, 165 passed.
+- `heavy env PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$PWD/src" /home/delorenj/code/earshot-relay/.venv/bin/python -m pytest -p no:cacheprovider -q`: exit 0, 1943 passed, 7 skipped, 6 fork deprecation warnings, 208.47s. Skips are the same private-network harness and opt-in Docker provider tests described above.
+- `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$PWD/src" /home/delorenj/code/earshot-relay/.venv/bin/python scripts/gen_openapi.py --check && git diff --check`: exit 0.
+- Built with `uv build --wheel --out-dir "$TMPDIR/ears-143-repair-wheel"`, installed without dependencies into `$TMPDIR/ears-143-repair-venv`, and imported `earshot_notify.store` from `$TMPDIR`: exit 0; the import came from the installed scratch wheel.
+
+Independent re-review of this repair remains outstanding. No direct device,
+real catalog, provider Docker or private-network proof is implied.

@@ -5,7 +5,7 @@ import sqlite3
 
 import pytest
 
-from earshot_notify import load_approved
+from earshot_notify import ContractError, load_approved
 from earshot_notify.store import Corrupt, Refused, RevisionStore, UnknownOutcome
 
 
@@ -147,7 +147,7 @@ def test_stale_reject_uses_original_base_and_disposition_once(tmp_path):
     assert s.reconcile('again')['status'] == 'not-applied'
 
 
-@pytest.mark.parametrize('ids', [[], ['bad'], ['c1', 'c1']])
+@pytest.mark.parametrize('ids', [['bad']])
 def test_invalid_selection_is_definite_refusal(tmp_path, ids):
     s = make(tmp_path / 'db'); p = propose(s, 'p', 1, [put('c1', 'one')])
     with pytest.raises(Refused):
@@ -192,6 +192,66 @@ def test_isolation_and_not_earlier_undo(tmp_path):
         undo(a, 'u', rev, rev)
 
 
+@pytest.mark.parametrize('intent', [
+    {'operation': 'approve'},
+    dict(rejection_intent(2, 'no'), extra=True),
+    {'operation': 'undo', 'base_revision': False, 'restores_revision': {}, 'author': '', 'reason': ''},
+    dict(undo_intent(2, 1), base_revision=0),
+    dict(undo_intent(2, 1), restores_revision=1.5),
+    dict(undo_intent(2, 1), restores_revision=2**63),
+    dict(undo_intent(2, 1), author='x' * 257),
+    dict(undo_intent(2, 1), reason=''),
+    approval_intent(1, 2, []),
+    approval_intent(1, 2, ['c', 'c']),
+    approval_intent(1, 2, ['Bad']),
+    dict(proposal_intent(1, [put('c', 'one')]), changes_json='{}'),
+    dict(proposal_intent(1, [put('c', 'one')]), changes_json='[{"id":"c","id":"x"}]'),
+    proposal_intent(1, [put('c', 'one'), put('c', 'two')]),
+    proposal_intent(1, [put('c', 'one'), put('d', 'one')]),
+    proposal_intent(1, [dict(put('c', 'one'), extra=True)]),
+    proposal_intent(1, [dict(put('c', 'one'), target='other')]),
+    proposal_intent(1, [dict(put('c', 'one'), value=dict(rule('one'), extra=True))]),
+    proposal_intent(1, [dict(put('c', 'one'), operation='delete_rule')]),
+    proposal_intent(1, [put(f'c{i}', f'r{i}') for i in range(1001)]),
+])
+def test_reserve_rejects_malformed_intent_without_receipt(tmp_path, intent):
+    path = tmp_path / 'db'; s = make(path)
+    with pytest.raises((Refused, ContractError)):
+        s.reserve('invalid', json.dumps(intent))
+    with sqlite3.connect(path) as db:
+        assert db.execute("SELECT count(*) FROM submissions WHERE submission_id='invalid'").fetchone()[0] == 0
+    assert s.reconcile('invalid')['status'] == 'unknown'
+    assert data(reopen(path))[1] == 1
+
+
+@pytest.mark.parametrize('intent', [
+    proposal_intent(99, [put('c', 'one')]),
+    proposal_intent(99, [{'id': 'd', 'operation': 'delete_rule', 'target': 'absent', 'value': None}]),
+    approval_intent(99, 100, ['unknown']),
+    rejection_intent(100, 'no'),
+    undo_intent(99, 100),
+])
+def test_reserve_accepts_closed_intent_without_dynamic_base_checks(tmp_path, intent):
+    path = tmp_path / 'db'; s = make(path)
+    reserve(s, 'valid', intent)
+    assert reopen(path).reconcile('valid')['status'] == 'unknown'
+
+
+@pytest.mark.parametrize('status', ['pending', 'not-applied', 'applied'])
+def test_invalid_stored_intent_fails_audit_for_every_receipt_status(tmp_path, status):
+    path = tmp_path / 'db'; s = make(path)
+    if status == 'applied':
+        propose(s, 'sid', 1, [put('c', 'one')])
+    else:
+        reserve(s, 'sid', rejection_intent(2, 'no'))
+        if status == 'not-applied':
+            s.fence('sid')
+    with sqlite3.connect(path) as db:
+        db.execute("UPDATE submissions SET intent=? WHERE submission_id='sid'", (json.dumps({'operation': 'reject', 'extra': True}),))
+    with pytest.raises(Corrupt): s.reconcile('sid')
+    with pytest.raises(Corrupt): reopen(path)
+
+
 def test_unavailable_store_reconcile_is_unknown(tmp_path):
     path = tmp_path / 'db'; s = make(path)
     reserve(s, 'p', proposal_intent(1, [put('c', 'one')]))
@@ -210,12 +270,26 @@ def test_reserved_intent_cannot_be_substituted(tmp_path):
     assert s.reconcile('sid')['revision'] == 2
 
 
+def test_callback_cannot_change_caller_selection_after_consent(tmp_path):
+    ids = ['c1']
+    def verifier(installation, binding, proof):
+        assert binding['approved_change_ids'] == ['c1']
+        ids[:] = ['c2']
+        return True
+    s = make(tmp_path / 'db', verify_consent=verifier)
+    p = propose(s, 'p', 1, [put('c1', 'one'), put('c2', 'two')])
+    reserve(s, 'a', approval_intent(1, p, ids))
+    assert s.approve('a', 1, p, ids, 'operator', 'approved', 'proof') == 3
+    assert json.loads(s.active())['approved_change_ids'] == ['c1']
+    assert [r['id'] for r in json.loads(s.active())['rules']] == ['one']
+
+
 def test_absent_selection_never_means_all(tmp_path):
     s = make(tmp_path / 'db'); p = propose(s, 'p', 1, [put('c', 'one')])
-    reserve(s, 'a', approval_intent(1, p, []))
+    reserve(s, 'a', approval_intent(1, p, ['c']))
     with pytest.raises(Refused):
         s.approve('a', 1, p, None, 'operator', 'approved', None)
-    assert s.reconcile('a')['status'] == 'not-applied'
+    assert s.reconcile('a')['status'] == 'unknown'
     assert data(s)[1] == 1
 
 

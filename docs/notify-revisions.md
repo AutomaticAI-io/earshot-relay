@@ -58,7 +58,16 @@ undo:    operation, base_revision, restores_revision, author, reason
 ```
 
 `changes_json` is the exact JSON string also passed to `propose`; use the same
-string, not a second serialization. Submit once by calling respectively
+string, not a second serialization. Reservation validates the closed operation
+shape, positive SQLite-range revision numbers, bounded author/reason, valid
+nonempty unique selected IDs and complete base-independent change syntax before
+writing any receipt. Invalid input raises `ContractError` or `Refused` and is not
+reserved; `reconcile` for an absent ID remains unknown. Execution still checks
+base existence, active CAS, deletion existence, snapshot bounds and consent.
+Each non-bootstrap intent is revalidated during audit, including pending and
+not-applied receipts; invalid stored data raises `Corrupt`.
+
+Submit once by calling respectively
 `propose(id, base, changes_json, author, reason)`,
 `approve(id, base, proposal, ids, author, reason, proof)`,
 `reject(id, proposal, author, reason)`, or

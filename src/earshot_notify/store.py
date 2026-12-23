@@ -7,11 +7,12 @@ import os
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timezone
+from copy import deepcopy
 from decimal import Decimal
 
 from . import jsonstrict
-from ._validation import obj, text, timestamp
-from .changes import _encode, materialize
+from ._validation import integer, obj, text, timestamp
+from .changes import _encode, materialize, validate_changes, validate_selection
 from .errors import ContractError
 from .snapshot import load_approved
 
@@ -72,6 +73,37 @@ def _id(value):
 def _meta(author, reason):
     text(author, '/author')
     text(reason, '/reason')
+
+
+def _intent(value):
+    """Parse and validate a closed, base-independent submission command."""
+    parsed = jsonstrict.loads(value, _LIMIT)
+    if not isinstance(parsed, dict):
+        raise Refused('invalid_intent')
+    operation = parsed.get('operation')
+    fields = {
+        'propose': ('base_revision', 'changes_json'),
+        'approve': ('base_revision', 'proposal_revision', 'approved_change_ids'),
+        'reject': ('proposal_revision',),
+        'undo': ('base_revision', 'restores_revision'),
+    }
+    if not isinstance(operation, str) or operation not in fields:
+        raise Refused('invalid_intent')
+    obj(parsed, '', ('operation', 'author', 'reason') + fields[operation])
+    _meta(parsed['author'], parsed['reason'])
+    for field in ('base_revision', 'proposal_revision', 'restores_revision'):
+        if field in parsed:
+            # Bound to SQLite's positive signed integer domain; reject booleans.
+            number = integer(parsed[field], '/' + field, 1)
+            if number > 9223372036854775807:
+                raise Refused('invalid_revision')
+    if operation == 'propose':
+        if not isinstance(parsed['changes_json'], str):
+            raise Refused('invalid_changes_json')
+        validate_changes(parsed['changes_json'])
+    elif operation == 'approve':
+        validate_selection(parsed['approved_change_ids'])
+    return parsed
 
 
 def _record(revision, base, state, author, reason, snapshot, **variant):
@@ -167,8 +199,8 @@ class RevisionStore:
             for sid, status, operation, intent, revision, detail in receipts:
                 _id(sid)
                 if intent is not None:
-                    intent_data = jsonstrict.loads(intent, _LIMIT)
-                    if not isinstance(intent_data, dict) or intent_data.get('operation') != operation:
+                    intent_data = _intent(intent)
+                    if intent_data['operation'] != operation:
                         raise ValueError('intent')
                 if status == 'applied':
                     if revision in applied or revision is None or detail is not None or (operation != 'bootstrap' and intent is None):
@@ -310,9 +342,7 @@ class RevisionStore:
         and every mutation argument. Reusing an ID for other content is refused.
         """
         _id(submission_id)
-        parsed = jsonstrict.loads(intent, _LIMIT)
-        if not isinstance(parsed, dict) or parsed.get('operation') not in ('propose', 'approve', 'reject', 'undo'):
-            raise Refused('invalid_intent')
+        parsed = _intent(intent)
         encoded = _encode(parsed)
         if len(encoded.encode('utf-8')) > _LIMIT:
             raise Refused('intent_too_large')
@@ -453,6 +483,8 @@ class RevisionStore:
         # approval must never inherit that meaning.
         if selected_ids is None:
             selected_ids = []
+        else:
+            selected_ids = deepcopy(selected_ids)
         def build(records, active, disposed, revision):
             _revision_number(base); _revision_number(proposal); _meta(author, reason)
             if base != active:
