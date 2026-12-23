@@ -30,6 +30,8 @@ jobs:
           uv venv "$RUNNER_TEMP/whl-venv" --python ${{ matrix.python }}
           uv pip install -p "$RUNNER_TEMP/whl-venv" --no-deps "$RUNNER_TEMP"/whl/*.whl
           cd "$RUNNER_TEMP" && "$RUNNER_TEMP/whl-venv/bin/python" -c "import earshot_notify; assert earshot_notify.CONTRACT_VERSION == 'sound-map.v1'"
+      - name: installed wheel previews every starter, fresh and upgraded (EARS-164)
+        run: cd "$RUNNER_TEMP" && "$RUNNER_TEMP/whl-venv/bin/python" -I "$GITHUB_WORKSPACE/scripts/check_wheel_starters.py"
   docker-smoke:
     # Spec 15.9: build the image, run it against moto, curl send, replayed beacons, receipt finished.
     needs: test
