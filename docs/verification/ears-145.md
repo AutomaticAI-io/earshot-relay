@@ -117,3 +117,24 @@ The full suite below predates this merge and is not a combined-tree full gate.
 The witness hashes all retained admission rows on each write: bounded storage does
 not imply throughput. No NFR-02 production performance, source compatibility,
 physical storage fault, real policy, live catalog, dispatch or hearing claim.
+
+## Post-landing independent review (2026-12-23)
+
+An independent review of `d51d0cf` (acceptance lens plus adversarial probes,
+each finding independently re-verified) confirmed two blocking defects. Both are
+fixed in the follow-up commit:
+
+1. **The deadline was not stored with the first admission.** The first
+   transaction committed `deadline=0` and a second transaction armed it. A
+   stalled writer moved the deadline later (committed at 100, armed at 200,
+   deadline 205). A crash before arming left the occurrence unable to close until
+   someone called `arm` explicitly. This violated CONTRACTS §1/§5 and AC 3/5. The
+   deadline is now sampled last under the write lock and committed with the first
+   admission. `arm` only recovers legacy unarmed rows.
+2. **Physical database corruption was reported as `temporarily_unavailable`.**
+   It is now `store_corrupt` (AC 4/8/9). The error codes are documented in
+   `docs/notify-admission.md`.
+
+Regression tests in `tests/notify/test_admission_review_repairs.py` fail on
+`d51d0cf` and pass on the fix. Notify suite: 250 passed. Full relay suite:
+2046 passed, 7 skipped.
