@@ -5,8 +5,8 @@ import json
 import os
 from pathlib import Path
 
-from earshot_notify.admission import AdmissionStore
-from earshot_notify.store import RevisionStore
+from .admission import AdmissionStore
+from .store import RevisionStore
 
 
 class EventService:
@@ -35,15 +35,16 @@ def load_config(path):
     return data, grants
 
 
-def open_events(path, *, revisions=None, initialize=False):
+def open_events(path, *, revisions=None, initialize=False, policy=None, sound_available=None):
     data, grants = load_config(path)
     if revisions is None:
         revisions = RevisionStore(data["database"], data["installation"])
     elif (revisions.installation != data["installation"]
           or os.path.realpath(revisions.path) != os.path.realpath(data["database"])):
         raise ValueError("event and map stores must match")
-    store = (AdmissionStore.initialize(revisions, data["witness"]) if initialize
-             else AdmissionStore(revisions, data["witness"]))
+    store_options = {"policy": policy, "sound_available": sound_available}
+    store = (AdmissionStore.initialize(revisions, data["witness"], **store_options) if initialize
+             else AdmissionStore(revisions, data["witness"], **store_options))
     return EventService(store, grants)
 
 

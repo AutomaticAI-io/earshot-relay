@@ -168,12 +168,21 @@ def test_subprocess_runtime_import_isolation():
 
 
 def test_relay_static_import_isolation():
+    # EARS-146 permits one explicit integration seam: the API creates an
+    # optional event door. No other relay component depends on notify.
     for path in (ROOT / 'src' / 'earshot_relay').rglob('*.py'):
+        if path.name == 'api.py':
+            continue
         assert 'earshot_notify' not in path.read_text(), path
 
 
 def test_notify_static_stdlib_only():
+    # The HTTP and CLI transport adapters need FastAPI/httpx. Keep the
+    # pre-existing admission/resolver core independent of those dependencies.
+    adapters = {'event_http.py', 'event_cli.py'}
     for path in (ROOT / 'src' / 'earshot_notify').rglob('*.py'):
+        if path.name in adapters:
+            continue
         tree = ast.parse(path.read_text(), filename=str(path))
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):

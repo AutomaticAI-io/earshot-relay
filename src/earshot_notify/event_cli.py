@@ -28,7 +28,11 @@ def main(argv=None):
     p.add_argument("--token-env", required=True)
     a = p.parse_args(argv)
     try:
-        project = json.loads(Path(a.project_file).read_text(encoding="utf-8"))
+        with Path(a.project_file).open("rb") as manifest:
+            raw_manifest = manifest.read(65537)
+        if len(raw_manifest) > 65536:
+            raise ValueError("project manifest too large")
+        project = json.loads(raw_manifest)
         name = project.get("project_name") if isinstance(project, dict) else None
         if not isinstance(name, str) or not name.strip():
             raise ValueError("registered project name unavailable")

@@ -7,9 +7,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from earshot_notify.admission import AdmissionError, EVENT_BYTES
-from earshot_notify.errors import ContractError
-from earshot_notify.event import parse_event
+from .admission import AdmissionError, EVENT_BYTES
+from .errors import ContractError
+from .event import parse_event
 
 MEDIA_TYPE = "application/vnd.earshot.event.v1+json"
 
