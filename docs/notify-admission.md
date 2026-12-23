@@ -19,12 +19,15 @@ not put secrets in provenance. Detection references are validated against
 `causationid`; invalid causal links are durably quarantined without sound.
 
 The first admission holds SQLite's write lock also used by approval and pins the
-active approved revision. A second, serialized transaction observes that committed
-occurrence, then samples a clock and durably arms an absolute deadline five seconds
-later. This is a conservative lower bound, not the exact first-commit time: slow
-arming or recovery may lengthen the window. An unarmed occurrence cannot close;
-a retry or explicit `arm(occurrence)` after restart arms it without changing the
-pinned revision. A committed deadline is never reset. Clock injection must be a
+active approved revision. In that same transaction, as its last step under the
+lock, it samples the clock and stores an absolute deadline five seconds later, so
+the deadline is durable exactly when the first input is (CONTRACTS §1, §5). A
+stalled or crashed writer cannot move it later, and a restart needs no extra step:
+the occurrence closes at its original deadline. If the commit itself stalls after
+the sample, the window shrinks by that stall; it is never lengthened.
+`arm(occurrence)` only recovers an occurrence written by an earlier release with no
+deadline (`unarmed`); it is idempotent and does not change the pinned revision.
+A committed deadline is never reset. Clock injection must be a
 trusted, consistent nondecreasing wall clock across processes and restarts; forward
 clock jumps can defeat elapsed-time guarantees and require operator clock controls.
 `close` may run only after the deadline; all inputs durably received before the
@@ -45,6 +48,17 @@ payload. A process lost after claim has an
 uncertain outcome: explicitly reconcile it as unknown or cancel, not re-claim.
 One commit records the decision and outbox together and deletes pending copies.
 Nothing here sends audio or implements reconciliation with external providers.
+
+## Error codes
+
+`AdmissionError.code` is content-free:
+
+- `invalid`, `unsupported`, `too_large`, `conflict`: definite input refusals.
+- `backpressure`, `capacity_repair_required`: limits; do not acknowledge.
+- `temporarily_unavailable`: transient storage or clock failure; retry the same bytes later.
+- `continuity_unavailable`: witness or ledger mismatch; stop and repair, never retry blindly.
+- `store_corrupt`: the SQLite file is physically damaged or fails its audit; stop and restore from a verified backup.
+- `not_found`, `not_due`, `unarmed`, `not_ready`: lifecycle state for `close`, `arm` and `claim`.
 
 ## Bounds, privacy and retention
 

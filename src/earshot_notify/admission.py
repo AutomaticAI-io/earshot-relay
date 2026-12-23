@@ -14,6 +14,7 @@ from types import MappingProxyType
 from uuid import UUID, uuid4
 
 from . import jsonstrict
+from .store import Corrupt as _Corrupt
 from ._validation import uuid
 from .admission_commitment import ALGORITHM, commitment
 from .errors import ContractError
@@ -285,6 +286,8 @@ class AdmissionStore:
             return marker
         except AdmissionError:
             raise
+        except _Corrupt:
+            raise AdmissionError('store_corrupt') from None
         except Exception:
             raise AdmissionError('continuity_unavailable') from None
 
@@ -306,6 +309,10 @@ class AdmissionStore:
                 _point('after_commit')
         except AdmissionError:
             raise
+        except _Corrupt:
+            # Physical damage (detected while connecting or auditing) is
+            # persistent: never tell a caller to retry it.
+            raise AdmissionError('store_corrupt') from None
         except Exception:
             # The witness may already have advanced or DB may have committed.
             # Never retry blindly; the next operation rechecks exact continuity.
@@ -348,9 +355,10 @@ class AdmissionStore:
         return event, occurrence, valid, algorithm, digest
 
     def admit(self, body, *, kind, provenance, version='earshot.event.v1'):
-        """Commit input first, then durably arm a conservative closure deadline."""
+        """Durably admit; a new occurrence's deadline is stored in that same commit."""
         try:
             result = self._admit_initial(body, kind=kind, provenance=provenance, version=version)
+            # Only an occurrence written by an older release can be unarmed.
             if result.get('occurrence') and result.get('deadline') == 0:
                 _point('before_arm')
                 result['deadline'] = self.arm(result['occurrence'])
@@ -395,11 +403,13 @@ class AdmissionStore:
                 if pending >= PENDING_OCCURRENCES:
                     raise AdmissionError('backpressure')
                 _, revision, _ = self.revisions._audit(db)
-                # Zero denotes unarmed; first commit must complete before any
-                # process is allowed to sample the closure clock.
+                # Placeholder; the absolute deadline is sampled last, under the
+                # write lock, and committed with this first admission.
                 deadline = 0
+                created = True
                 db.execute("INSERT INTO admission_occurrences VALUES (?,?,?,'pending',NULL,0)", (occurrence, revision, deadline))
             else:
+                created = False
                 revision, deadline = row[0], row[1]
             count, size = db.execute('SELECT count(*),coalesce(sum(length(body)),0) FROM admission_inputs WHERE occurrence_id=?', (occurrence,)).fetchone()
             total = db.execute('SELECT coalesce(sum(length(body)),0) FROM admission_inputs').fetchone()[0]
@@ -407,10 +417,22 @@ class AdmissionStore:
                 raise AdmissionError('backpressure')
             db.execute('INSERT INTO admission_events VALUES (?,?,?,?,?,?)', (event.id, algorithm, digest, occurrence, kind, 'admitted'))
             db.execute('INSERT INTO admission_inputs VALUES (?,?,?,?)', (event.id, occurrence, body, provenance))
+            if created:
+                deadline = self._deadline()
+                db.execute('UPDATE admission_occurrences SET deadline=? WHERE occurrence_id=? AND deadline=0', (deadline, occurrence))
             return {'status': 'admitted', 'occurrence': occurrence, 'revision': revision, 'deadline': deadline}
 
+    def _deadline(self):
+        try:
+            deadline = self.clock() + WINDOW_SECONDS
+            if not isinstance(deadline, (int, float)) or not (0 < deadline < 1e12):
+                raise ValueError('clock')
+        except Exception:
+            raise AdmissionError('temporarily_unavailable') from None
+        return deadline
+
     def arm(self, occurrence):
-        """Anchor an unarmed durable occurrence once; safe after process restart."""
+        """Recover an unarmed occurrence left by an older release; idempotent."""
         try:
             occurrence = uuid(occurrence, '/occurrence')
         except ContractError:
@@ -423,12 +445,7 @@ class AdmissionStore:
             if deadline == 0:
                 if state != 'pending':
                     raise AdmissionError('continuity_unavailable')
-                try:
-                    deadline = self.clock() + WINDOW_SECONDS
-                    if not isinstance(deadline, (int, float)) or not (0 < deadline < 1e12):
-                        raise ValueError('clock')
-                except Exception:
-                    raise AdmissionError('temporarily_unavailable') from None
+                deadline = self._deadline()
                 db.execute('UPDATE admission_occurrences SET deadline=? WHERE occurrence_id=? AND deadline=0', (deadline, occurrence))
             return deadline
 

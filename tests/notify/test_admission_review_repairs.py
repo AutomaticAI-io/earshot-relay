@@ -58,53 +58,69 @@ def delayed_admit(path, witness, stage, entered, release, queue):
         queue.put({'error': str(exc)})
 
 
-@pytest.mark.parametrize('stage', ['before_witness', 'before_commit', 'after_commit', 'before_arm'])
-def test_delayed_commit_and_arming_never_shorten_window(tmp_path, stage):
+@pytest.mark.parametrize('stage', ['before_witness', 'before_commit', 'after_commit'])
+def test_deadline_is_committed_with_first_admission_and_never_extended(tmp_path, stage):
+    # CONTRACTS 1/5: the first durable admission stores the absolute deadline,
+    # five seconds from first arrival. A stalled writer must not move it later.
     revisions, original = setup(tmp_path)
     ctx = mp.get_context('spawn'); entered = ctx.Event(); release = ctx.Event(); queue = ctx.Queue()
+    started = time.time()
     process = ctx.Process(target=delayed_admit, args=(revisions.path, str(tmp_path / 'witness'), stage, entered, release, queue))
     process.start(); assert entered.wait(10)
-    # Advance more than the entire window while the writer is paused at each
-    # boundary, including after commit but before arming.
+    sampled_by = time.time()
     time.sleep(5.2)
-    released = time.time(); release.set(); process.join(20)
+    release.set(); process.join(20)
     assert process.exitcode == 0
     result = queue.get(timeout=3)
     assert result['status'] == 'admitted'
-    assert result['deadline'] >= released + 4.9
+    assert started + 5 <= result['deadline'] <= sampled_by + 5
+    with revisions._connection() as db:
+        assert db.execute('SELECT deadline FROM admission_occurrences').fetchone()[0] == result['deadline']
     reopened = AdmissionStore(revisions, tmp_path / 'witness', clock=time.time)
-    with pytest.raises(AdmissionError, match='not_due'):
-        reopened.close(ident(1))
     detection = reopened.admit(body(2, origin=1), kind='detection', provenance='fixture')
     assert detection['deadline'] == result['deadline']
     assert reopened.arm(ident(1)) == result['deadline']
-    reopened.clock = lambda: result['deadline']
     assert reopened.close(ident(1))['outcome'] == 'source_disabled'
-    with revisions._connection() as db:
-        assert db.execute("SELECT disposition FROM admission_events WHERE event_id=?", (ident(2),)).fetchone() == ('closed',)
 
 
-def crash_after_initial_commit(path, witness):
+def crash_after_first_commit(path, witness):
     revisions = RevisionStore(path, 'test', timeout=15)
     store = AdmissionStore(revisions, witness, clock=lambda: 100)
-    admission._point = lambda stage: os._exit(43) if stage == 'before_arm' else None
+    admission._point = lambda stage: os._exit(43) if stage == 'after_commit' else None
     store.admit(body(1), kind='raw', provenance='fixture')
 
 
-def test_unarmed_restart_requires_explicit_arm_and_keeps_revision(tmp_path):
+def test_crash_after_first_commit_keeps_original_deadline_and_closes(tmp_path):
     revisions, _ = setup(tmp_path)
     ctx = mp.get_context('spawn')
-    process = ctx.Process(target=crash_after_initial_commit, args=(revisions.path,str(tmp_path / 'witness')))
+    process = ctx.Process(target=crash_after_first_commit, args=(revisions.path, str(tmp_path / 'witness')))
     process.start(); process.join(15); assert process.exitcode == 43
     approve(revisions)
+    # Reopen long after the window: the occurrence is due at 105, not 5 s
+    # after recovery, and no explicit arm is needed.
+    reopened = AdmissionStore(revisions, tmp_path / 'witness', clock=lambda: 10000)
+    retry = reopened.admit(body(1), kind='raw', provenance='fixture')
+    assert retry['status'] == 'retry' and retry['deadline'] == 105 and retry['revision'] == 1
+    assert reopened.close(ident(1))['revision'] == 1
+
+
+def legacy_unarmed(store):
+    # Simulate an occurrence written by the earlier release (deadline 0).
+    store._admit_initial(body(1), kind='raw', provenance='fixture', version='earshot.event.v1')
+    with store._transaction() as db:
+        db.execute('UPDATE admission_occurrences SET deadline=0')
+
+
+def test_legacy_unarmed_occurrence_is_recovered_by_arm(tmp_path):
+    revisions, store = setup(tmp_path)
+    legacy_unarmed(store)
     reopened = AdmissionStore(revisions, tmp_path / 'witness', clock=lambda: 200)
     with pytest.raises(AdmissionError, match='unarmed'):
         reopened.close(ident(1))
     assert reopened.arm(ident(1)) == 205
     reopened.clock = lambda: 300
     assert reopened.arm(ident(1)) == 205
-    assert reopened.admit(body(1), kind='raw', provenance='fixture')['revision'] == 1
-    assert reopened.close(ident(1))['revision'] == 1
+    assert reopened.admit(body(1), kind='raw', provenance='fixture')['deadline'] == 205
 
 
 def crash_during_arm(path, witness, stage):
@@ -115,9 +131,9 @@ def crash_during_arm(path, witness, stage):
 
 
 @pytest.mark.parametrize('stage,mismatch', [('before_witness', False), ('before_commit', True), ('after_commit', False)])
-def test_arm_crash_boundaries_never_leave_early_deadline(tmp_path, stage, mismatch):
+def test_legacy_arm_crash_boundaries_never_leave_early_deadline(tmp_path, stage, mismatch):
     revisions, store = setup(tmp_path)
-    assert store._admit_initial(body(1), kind='raw', provenance='fixture', version='earshot.event.v1')['deadline'] == 0
+    legacy_unarmed(store)
     ctx = mp.get_context('spawn')
     process = ctx.Process(target=crash_during_arm, args=(revisions.path, str(tmp_path / 'witness'), stage))
     process.start(); process.join(15); assert process.exitcode == 42
@@ -136,6 +152,20 @@ def test_arm_crash_boundaries_never_leave_early_deadline(tmp_path, stage, mismat
             assert deadline == 205
             with pytest.raises(AdmissionError, match='not_due'):
                 reopened.close(ident(1))
+
+
+def test_physically_damaged_store_is_store_corrupt_not_temporary(tmp_path):
+    revisions, store = setup(tmp_path)
+    store.admit(body(1), kind='raw', provenance='fixture')
+    for suffix in ('-wal', '-shm'):
+        if os.path.exists(revisions.path + suffix):
+            os.remove(revisions.path + suffix)
+    with open(revisions.path, 'r+b') as handle:
+        handle.write(b'\0' * 100)
+    with pytest.raises(AdmissionError, match='store_corrupt'):
+        store.admit(body(2), kind='raw', provenance='fixture')
+    with pytest.raises(AdmissionError, match='store_corrupt'):
+        store.close(ident(1))
 
 
 def test_deep_parser_valid_extension_admitted_and_replayed(tmp_path):
