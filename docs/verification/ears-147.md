@@ -1,6 +1,6 @@
 # EARS-147 source candidate verification
 
-Status: implemented source candidates in the isolated host and relay worktrees. **Independent review and landing are pending.** No deploy, playback, notification delivery enablement, service restart, credential provisioning, production permission change, push or merge was performed.
+Status: repair candidates are committed and integrated with current main in the isolated host and relay worktrees. The original independent review remains [BLOCKED](ears-147-independent-review.md) for the AC2 documentation defect it found. The documented relay token setup is corrected and a private relay process has started and answered authenticated map reads. **Independent confirmation and landing are pending.** No deploy, playback, notification delivery enablement, service restart, credential provisioning, production permission change or push was performed.
 
 `belsky-doctrine`: the host is the first installation, and the same adapter package serves any independently configured installation. Host and standalone relay each use their own EARS-143 revision store, explicit configuration, map identity, bearer policy and operator public key. No map route was added to the unauthenticated seat server. The `earshot_notify` core is unchanged. See [map-controls.md](../map-controls.md) and the host checkout's `host/MAP-CONTROLS.md` for startup, principal policy, consent and the process-boundary limitation.
 
@@ -30,5 +30,22 @@ All private test roots and logs are under `/home/delorenj/.hermes/profiles/earsh
 | `open-capture assess-pr` | non_visual, no capture suggested | coding report |
 | Full relay regression before OpenAPI source/schema adjustment | 1,977 passed, 7 skipped, exit 0 | `ears-147-relay-full-clean.log` |
 | Full relay regression on final source via `heavy ... python -m pytest -q` | 1,977 passed, 7 skipped, 6 warnings, exit 0 | `ears-147-relay-full-final.log`, `.exit` |
+
+## Integrated repair checks (2026-12-23)
+
+The earlier table records the original candidate checks. After the independent review, the repair changed the relay startup instruction to put the desired credential value in `EARSHOT_MAP_TOKEN_OWNER` and name that variable in the principal's `token_env`. The `EARSHOT_MAP_TOKEN_*` loader restriction remains in force. The reviewer's full host and relay stdio operation matrix is now `tests/notify/test_map_stdio_matrix.py`, with a repo-relative subprocess import path. The original BLOCKED review is preserved at the link above; these checks do not change its verdict.
+
+The host worktree merged `6587ec42941f487e4b9634c66b41e548a964ee96` (its unrelated `deferred-work.md` edit). The relay worktree merged `089deb088f89b64d4768f6a1f55561444b57070c` and retained its EARS-143 store hardening. Neither merge conflicted. Commands below used `TMPDIR=/home/delorenj/.hermes/profiles/earshot-pm/cache/scratch`; relay Python commands used `/home/delorenj/code/earshot-relay/.venv/bin/python` and an explicit candidate `PYTHONPATH`.
+
+| Check after integration | Observed result | Scratch evidence |
+| --- | --- | --- |
+| Private fixture `python .../ears-147-repair-relay-startup-probe.py`, launching `python -m earshot_relay serve` with `EARSHOT_MAP_CONFIG` and `EARSHOT_MAP_TOKEN_OWNER` | Exit 0. Real loopback process returned active revision 1 and authenticated history 200; anonymous history 403. Child terminated. | `ears-147-repair-startup.log` and child `relay.log` |
+| `python scripts/gen_openapi.py --check` | Exit 0. | Command output was empty. |
+| `heavy python3 host/run_tests_isolated.py` | Exit 0, 259 run, 1 skipped. | `ears-147-repair-host-core.log` |
+| `heavy python3 -m unittest host/hermes/test_earshot_say.py` | Exit 0, 21 passed. | `ears-147-repair-host-hermes.log` |
+| `heavy python -m pytest -q --basetemp=<scratch>/ears-147-repair-full-pytest` with candidate `PYTHONPATH` | Exit 0, 1,984 passed, 7 skipped, 6 warnings. Includes the durable host and relay stdio matrix. | `ears-147-repair-full.log` |
+| `heavy uv build --wheel --out-dir <scratch>/ears-147-repair-dist`; `uv pip install --target <scratch>/ears-147-repair-wheel --no-deps <wheel>`; import from host cwd | Exit 0 for each; installed wheel imports `earshot_maps`, `earshot_notify` and `earshot_relay`. Rebuilt because integrated main changed package bytes in the EARS-143 store. | Wheel and target under scratch. |
+
+All fixture credentials and databases were private; no real service was contacted or changed. Independent review must confirm the repair before publication.
 
 An earlier full relay run found three legacy stdio mock failures because the optional map argument was passed in the unconfigured path. The old call shape was restored and a focused 25-test rerun passed. A second full run had two other failures after control characters were mistakenly written to its stdin; both passed alone. The two clean full runs above passed. Independent review must inspect these candidates; this record is implementation evidence, not self-approval.
