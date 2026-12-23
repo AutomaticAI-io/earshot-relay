@@ -341,10 +341,26 @@ class AdmissionStore:
                 normalize_detection = False
         else:
             normalize_detection = False
-        algorithm, digest = commitment(body, detection=normalize_detection)
+        try:
+            algorithm, digest = commitment(body, detection=normalize_detection)
+        except Exception:
+            raise AdmissionError('temporarily_unavailable') from None
         return event, occurrence, valid, algorithm, digest
 
     def admit(self, body, *, kind, provenance, version='earshot.event.v1'):
+        """Commit input first, then durably arm a conservative closure deadline."""
+        try:
+            result = self._admit_initial(body, kind=kind, provenance=provenance, version=version)
+            if result.get('occurrence') and result.get('deadline') == 0:
+                _point('before_arm')
+                result['deadline'] = self.arm(result['occurrence'])
+            return result
+        except AdmissionError:
+            raise
+        except Exception:
+            raise AdmissionError('temporarily_unavailable') from None
+
+    def _admit_initial(self, body, *, kind, provenance, version):
         """Durably admit or quarantine; backpressure must never be acknowledged."""
         if version != 'earshot.event.v1':
             raise AdmissionError('unsupported')
@@ -379,9 +395,9 @@ class AdmissionStore:
                 if pending >= PENDING_OCCURRENCES:
                     raise AdmissionError('backpressure')
                 _, revision, _ = self.revisions._audit(db)
-                deadline = self.clock() + WINDOW_SECONDS
-                if not isinstance(deadline, (int, float)) or not (0 < deadline < 1e12):
-                    raise AdmissionError('temporarily_unavailable')
+                # Zero denotes unarmed; first commit must complete before any
+                # process is allowed to sample the closure clock.
+                deadline = 0
                 db.execute("INSERT INTO admission_occurrences VALUES (?,?,?,'pending',NULL,0)", (occurrence, revision, deadline))
             else:
                 revision, deadline = row[0], row[1]
@@ -392,6 +408,29 @@ class AdmissionStore:
             db.execute('INSERT INTO admission_events VALUES (?,?,?,?,?,?)', (event.id, algorithm, digest, occurrence, kind, 'admitted'))
             db.execute('INSERT INTO admission_inputs VALUES (?,?,?,?)', (event.id, occurrence, body, provenance))
             return {'status': 'admitted', 'occurrence': occurrence, 'revision': revision, 'deadline': deadline}
+
+    def arm(self, occurrence):
+        """Anchor an unarmed durable occurrence once; safe after process restart."""
+        try:
+            occurrence = uuid(occurrence, '/occurrence')
+        except ContractError:
+            raise AdmissionError('invalid') from None
+        with self._transaction() as db:
+            row = db.execute('SELECT deadline,state FROM admission_occurrences WHERE occurrence_id=?', (occurrence,)).fetchone()
+            if row is None:
+                raise AdmissionError('not_found')
+            deadline, state = row
+            if deadline == 0:
+                if state != 'pending':
+                    raise AdmissionError('continuity_unavailable')
+                try:
+                    deadline = self.clock() + WINDOW_SECONDS
+                    if not isinstance(deadline, (int, float)) or not (0 < deadline < 1e12):
+                        raise ValueError('clock')
+                except Exception:
+                    raise AdmissionError('temporarily_unavailable') from None
+                db.execute('UPDATE admission_occurrences SET deadline=? WHERE occurrence_id=? AND deadline=0', (deadline, occurrence))
+            return deadline
 
     def close(self, occurrence):
         """Close once after deadline, atomically persisting decision/outbox."""
@@ -406,6 +445,8 @@ class AdmissionStore:
             revision, deadline, state, prior = row
             if state == 'closed':
                 return json.loads(prior)
+            if deadline == 0:
+                raise AdmissionError('unarmed')
             if self.clock() < deadline:
                 raise AdmissionError('not_due')
             records, _, _ = self.revisions._audit(db)
@@ -478,11 +519,20 @@ class AdmissionStore:
         if outcome not in ('completed', 'failed', 'unknown', 'cancelled'):
             raise AdmissionError('invalid')
         with self._transaction() as db:
+            stored = db.execute('SELECT decision FROM admission_occurrences WHERE occurrence_id=?', (occurrence,)).fetchone()
+            if stored is None or stored[0] is None:
+                raise AdmissionError('not_ready')
+            decision = json.loads(stored[0])
+            if 'dispatch_outcome' in decision:
+                # The first terminal record wins, even if a late claimant reports
+                # completion after an unknown cancellation outcome.
+                return decision
             row = db.execute('SELECT state FROM admission_outbox WHERE occurrence_id=?', (occurrence,)).fetchone()
             if row is None or (row[0] != 'inflight' and outcome != 'cancelled'):
                 raise AdmissionError('not_ready')
+            if row[0] == 'inflight' and outcome == 'cancelled':
+                outcome = 'unknown'
             db.execute('DELETE FROM admission_outbox WHERE occurrence_id=?', (occurrence,))
-            stored = db.execute('SELECT decision FROM admission_occurrences WHERE occurrence_id=?', (occurrence,)).fetchone()
-            decision = json.loads(stored[0]); decision['dispatch_outcome'] = outcome
+            decision['dispatch_outcome'] = outcome
             db.execute('UPDATE admission_occurrences SET decision=? WHERE occurrence_id=?', (_json(decision), occurrence))
             return decision

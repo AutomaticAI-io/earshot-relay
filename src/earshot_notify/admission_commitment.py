@@ -43,22 +43,45 @@ def _number(value):
 
 
 def _serialize(value):
-    if value is None:
-        return 'null'
-    if value is True:
-        return 'true'
-    if value is False:
-        return 'false'
-    if isinstance(value, Decimal):
-        return _number(value)
-    if isinstance(value, str):
-        return _string(value)
-    if isinstance(value, list):
-        return '[' + ','.join(_serialize(item) for item in value) + ']'
-    if isinstance(value, dict):
-        return '{' + ','.join(_string(key) + ':' + _serialize(value[key])
-                              for key in sorted(value)) + '}'
-    raise TypeError('unsupported JSON value')
+    # Keep traversal independent of Python's call stack: extensions may be
+    # much deeper than the separately bounded `data` object.
+    output = []
+    stack = [('value', value)]
+    while stack:
+        kind, current = stack.pop()
+        if kind == 'literal':
+            output.append(current)
+        elif current is None:
+            output.append('null')
+        elif current is True:
+            output.append('true')
+        elif current is False:
+            output.append('false')
+        elif isinstance(current, Decimal):
+            output.append(_number(current))
+        elif isinstance(current, str):
+            output.append(_string(current))
+        elif isinstance(current, list):
+            output.append('[')
+            stack.append(('literal', ']'))
+            for index in range(len(current) - 1, -1, -1):
+                stack.append(('value', current[index]))
+                if index:
+                    stack.append(('literal', ','))
+        elif isinstance(current, dict):
+            output.append('{')
+            stack.append(('literal', '}'))
+            keys = sorted(current)
+            for index in range(len(keys) - 1, -1, -1):
+                key = keys[index]
+                stack.append(('value', current[key]))
+                stack.append(('literal', ':'))
+                stack.append(('literal', _string(key)))
+                if index:
+                    stack.append(('literal', ','))
+        else:
+            raise TypeError('unsupported JSON value')
+    return ''.join(output)
 
 
 def canonical_event(raw, *, detection=False):

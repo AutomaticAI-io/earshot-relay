@@ -4,10 +4,36 @@ Base: `f0d17233a3b7dd6fba57b7889e1993ca6084ab15`; partial checkpoint:
 `db1aec68c33a62183dbe834e115ac1c96432277b`; implementation candidate:
 `4b721e4d4025989b5416b84cc21620ade7fa2c1f`. Merged current main
 `089deb088f89b64d4768f6a1f55561444b57070c` into tested integration checkpoint
-`32445078fd69885bb43b065d5de492ccc6c705e8`. This evidence-only commit does
-not alter tested executable, test or contract bytes. Independent spec and
+`32445078fd69885bb43b065d5de492ccc6c705e8`. The subsequent documentation-only
+integration record was `7726bea0a64f5af81c1f27e5cb921f70ad2d97ec`; the repair
+below changes code and tests. Independent spec and
 quality review are still required; this is author verification only. No push,
 landing, deployment, real source, provider effect or sound was performed.
+
+## Independent review and repair (author verification)
+
+Independent review **BLOCK / FAIL** on `7726bea0a64f5af81c1f27e5cb921f70ad2d97ec`
+identified three reproducible defects: inflight cancellation falsely reporting
+`cancelled`, first-arrival deadline sampled before durable commit, and recursive
+canonicalization failing on parser-valid deep extensions. The original report is
+`/home/delorenj/.hermes/profiles/earshot-pm/cache/scratch/ears-145-independent-review.md`.
+The repaired candidate has not yet received independent re-review.
+
+- `test_inflight_cancel_is_unknown_with_paused_claimant_and_restart` demonstrates
+  a fixture effect can still happen after cancel, while the durable result remains
+  `unknown` on late completion and restart; ready cancellation is separately tested.
+- `test_delayed_commit_and_arming_never_shorten_window` uses separate processes,
+  barriers, and 5.2-second pauses at four commit/arm points. Immediate close
+  refuses and post-commit detection remains eligible. Restart and three arm-crash
+  boundaries exercise unarmed, committed, and ambiguous witness/DB states.
+  Clock correctness depends on the trusted time assumption in the runbook.
+- `test_deep_parser_valid_extension_admitted_and_replayed` exercises a 700-level
+  extension through the actual admission API, numeric equivalent retry, malformed
+  and oversized controls. Unexpected commitment failures are content-free.
+- `heavy uv run --extra discovery pytest -q tests/notify`: 220 passed, 4 warnings,
+  exit 0, 43.98s. `heavy uv run --extra discovery pytest -q`: 1998 passed,
+  7 skipped, 10 warnings, exit 0, 257.41s. Skips and warning classes are as below.
+  `uv run python scripts/gen_openapi.py --check`: exit 0.
 
 ## Acceptance map
 

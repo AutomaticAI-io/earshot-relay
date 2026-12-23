@@ -19,18 +19,29 @@ not put secrets in provenance. Detection references are validated against
 `causationid`; invalid causal links are durably quarantined without sound.
 
 The first admission holds SQLite's write lock also used by approval and pins the
-active approved revision plus an absolute five-second deadline. `close` may run
-only after that deadline; all inputs durably received before the close transaction
-are eligible, including arrivals after the deadline. The resolver reads the pinned
-revision. The policy is disabled by default; injected trusted ports must explicitly
+active approved revision. A second, serialized transaction observes that committed
+occurrence, then samples a clock and durably arms an absolute deadline five seconds
+later. This is a conservative lower bound, not the exact first-commit time: slow
+arming or recovery may lengthen the window. An unarmed occurrence cannot close;
+a retry or explicit `arm(occurrence)` after restart arms it without changing the
+pinned revision. A committed deadline is never reset. Clock injection must be a
+trusted, consistent nondecreasing wall clock across processes and restarts; forward
+clock jumps can defeat elapsed-time guarantees and require operator clock controls.
+`close` may run only after the deadline; all inputs durably received before the
+close transaction are eligible, including arrivals after the deadline. The resolver
+reads the pinned revision. The policy is disabled by default; injected trusted ports must explicitly
 confirm source enablement, sound availability and the rate/coalescing decision.
 Port calls happen under the write transaction and must be bounded, local,
 side-effect-free and non-reentrant. A failure or non-boolean true fails closed.
 
 `claim` changes a ready outbox item to `inflight` before returning protected
-content. The future effect owner must record `finish(..., 'unknown')` after an
-ambiguous effect, never blindly resend an inflight item; completed, failed,
-unknown and cancelled remove protected payload. A process lost after claim has an
+content. Cancelling a ready item records `cancelled`; cancelling an inflight item
+records `unknown`, since the claimant may still start or complete an effect. The
+first durable terminal outcome wins on retries, including late completion; no
+automatic resend occurs. A real external-effect fence or reconciliation belongs to
+EARS-148, not this fixture. The future effect owner must record `finish(...,
+'unknown')` after an ambiguous effect. Terminal transitions remove protected
+payload. A process lost after claim has an
 uncertain outcome: explicitly reconcile it as unknown or cancel, not re-claim.
 One commit records the decision and outbox together and deletes pending copies.
 Nothing here sends audio or implements reconciliation with external providers.
