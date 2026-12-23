@@ -14,7 +14,9 @@ from types import MappingProxyType
 from uuid import UUID, uuid4
 
 from . import jsonstrict
-from .store import Corrupt as _Corrupt
+import sqlite3
+
+from .store import Corrupt as _Corrupt, _damaged
 from ._validation import uuid
 from .admission_commitment import ALGORITHM, commitment
 from .errors import ContractError
@@ -159,6 +161,16 @@ def _write_witness(path, marker, *, exclusive=False):
             pass
 
 
+@contextmanager
+def _store_connection(revisions):
+    """Revision-store connection whose physical-damage error is store_corrupt."""
+    try:
+        with revisions._connection() as db:
+            yield db
+    except _Corrupt:
+        raise AdmissionError('store_corrupt') from None
+
+
 class AdmissionStore:
     """Admission wrapper; `revisions` must be the existing RevisionStore.
 
@@ -176,10 +188,13 @@ class AdmissionStore:
         self.policy = policy if policy is not None else DenyPolicy()
         self.sound_available = sound_available if sound_available is not None else lambda *_: False
         self.clock = clock
-        with self._locked(), self.revisions._connection() as db:
-            db.execute('BEGIN IMMEDIATE')
-            self._verify(db)
-            db.rollback()
+        try:
+            with self._locked(), self.revisions._connection() as db:
+                db.execute('BEGIN IMMEDIATE')
+                self._verify(db)
+                db.rollback()
+        except _Corrupt:
+            raise AdmissionError('store_corrupt') from None
 
     @contextmanager
     def _locked(self):
@@ -207,7 +222,7 @@ class AdmissionStore:
         obj.witness = os.path.abspath(os.fspath(witness))
         if obj.witness == revisions.path:
             raise ValueError('witness must be separate')
-        with obj._locked(), revisions._connection() as db:
+        with obj._locked(), _store_connection(revisions) as db:
             try:
                 db.execute('BEGIN IMMEDIATE')
                 revisions._audit(db)
@@ -226,6 +241,8 @@ class AdmissionStore:
                 db.commit()
             except AdmissionError:
                 raise
+            except _Corrupt:
+                raise AdmissionError('store_corrupt') from None
             except Exception:
                 raise AdmissionError('continuity_unavailable') from None
         return cls(revisions, witness, **kwargs)
@@ -247,7 +264,7 @@ class AdmissionStore:
         obj.witness = os.path.abspath(os.fspath(witness))
         if obj.witness == revisions.path:
             raise AdmissionError('repair_refused')
-        with obj._locked(), revisions._connection() as db:
+        with obj._locked(), _store_connection(revisions) as db:
             try:
                 db.execute('BEGIN IMMEDIATE')
                 revisions._audit(db)
@@ -270,6 +287,8 @@ class AdmissionStore:
                 db.rollback()
             except AdmissionError:
                 raise
+            except _Corrupt:
+                raise AdmissionError('store_corrupt') from None
             except Exception:
                 raise AdmissionError('repair_refused') from None
         return cls(revisions, witness, **kwargs)
@@ -288,6 +307,11 @@ class AdmissionStore:
             raise
         except _Corrupt:
             raise AdmissionError('store_corrupt') from None
+        except sqlite3.DatabaseError as exc:
+            # A damaged admission-table page surfaces here, inside the audit.
+            if _damaged(exc):
+                raise AdmissionError('store_corrupt') from None
+            raise AdmissionError('continuity_unavailable') from None
         except Exception:
             raise AdmissionError('continuity_unavailable') from None
 

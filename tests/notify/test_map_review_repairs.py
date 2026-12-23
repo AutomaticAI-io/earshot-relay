@@ -175,3 +175,65 @@ def test_map_stdio_uses_the_explicit_token(tmp_path, monkeypatch):
     monkeypatch.setattr("earshot_relay.mcp_server.run_stdio", lambda url, token: seen.append(token))
     relay_cli.cmd_mcp(None)
     assert seen == ["e" * 40]
+
+
+# ---- round two (independent re-review of the first fix) ----
+
+def _relay_map_submit(handler):
+    from earshot_relay.mcp_server import Backend, build_mcp
+
+    async def go():
+        client = httpx.AsyncClient(transport=httpx.MockTransport(handler), base_url="http://x",
+                                   headers={"Authorization": "Bearer " + WRITER})
+        mcp = build_mcp(Backend(client), alarm_allowed=False, map_enabled=True)
+        result = await mcp.call_tool("map_submit", {"installation": "a", "map_name": "main",
+                                                    "submission_id": "s", "operation": "propose",
+                                                    "intent": {}})
+        await client.aclose()
+        return json.loads(result.content[0].text)
+
+    return asyncio.run(go())
+
+
+@pytest.mark.parametrize("handler", [
+    lambda r: httpx.Response(503, text="down"),
+    lambda r: (_ for _ in ()).throw(httpx.RemoteProtocolError("lost")),
+    lambda r: httpx.Response(200, json={}),
+    lambda r: httpx.Response(200, json=[]),
+])
+def test_relay_mcp_ambiguous_or_unusable_submit_is_unknown(handler):
+    result = _relay_map_submit(handler)
+    assert result["status"] == "unknown" and result["submission_id"] == "s"
+
+
+def test_reused_id_receipt_is_not_attributed_to_the_new_operation(tmp_path):
+    service, _, _ = configured(tmp_path, "attr-a")
+    assert service.submit(WRITER, "attr-a", "main", "same", "propose", proposal())["status"] == "applied"
+    retry = service.submit(WRITER, "attr-a", "main", "same", "approve", {"bad": True})
+    assert retry["status"] == "applied" and retry["revision"] == 2
+    assert "operation" not in retry and retry["request_operation"] == "approve"
+
+
+def test_receipt_evidence_needs_reconcile_permission(tmp_path):
+    from earshot_maps.map_service import MapService
+    service, _, _ = configured(tmp_path, "perm-a")
+    assert service.submit(WRITER, "perm-a", "main", "held", "propose", proposal())["status"] == "applied"
+    proposer = "p" * 40
+    limited = MapService("perm-a", "main", service.store,
+                         lambda cred, inst, m, op: cred == proposer and op == "propose")
+    retry = limited.submit(proposer, "perm-a", "main", "held", "propose", {"bad": True})
+    assert retry["status"] == "unknown" and "revision" not in retry
+
+
+@pytest.mark.parametrize("payload", [{}, [], None, "ok", {"status": "applied"}])
+def test_cli_success_code_without_receipt_is_unknown(tmp_path, monkeypatch, capsys, payload):
+    intent = tmp_path / "intent.json"
+    intent.write_text(json.dumps(proposal()))
+    monkeypatch.setenv("EARSHOT_MAP_TOKEN_AGENT", WRITER)
+    monkeypatch.setattr(httpx.Client, "request",
+                        lambda self, method, url, **kw: httpx.Response(200, json=payload, request=httpx.Request(method, "http://x" + url)))
+    code = map_cli.main(["submit", "--url", "http://127.0.0.1:9", "--token-env", "EARSHOT_MAP_TOKEN_AGENT",
+                         "--installation", "cli-a", "--map", "main", "--submission-id", "rid",
+                         "--operation", "propose", "--intent-file", str(intent)])
+    assert code == map_cli.EXIT_UNKNOWN
+    assert json.loads(capsys.readouterr().out)["status"] == "unknown"

@@ -57,7 +57,7 @@ Nothing here sends audio or implements reconciliation with external providers.
 - `backpressure`, `capacity_repair_required`: limits; do not acknowledge.
 - `temporarily_unavailable`: transient storage or clock failure; retry the same bytes later.
 - `continuity_unavailable`: witness or ledger mismatch; stop and repair, never retry blindly.
-- `store_corrupt`: the SQLite file is physically damaged or fails its audit; stop and restore from a verified backup.
+- `store_corrupt`: the SQLite file is physically damaged (header or any page, including admission tables) or fails the revision audit; returned by operations and by reopening, initializing or repairing the store. Stop and restore from a verified backup.
 - `not_found`, `not_due`, `unarmed`, `not_ready`: lifecycle state for `close`, `arm` and `claim`.
 
 ## Bounds, privacy and retention
