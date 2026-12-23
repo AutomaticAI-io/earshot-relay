@@ -1,4 +1,5 @@
 """Installation-local sound catalog. Inert library; no network or runtime entrypoint."""
+from contextlib import contextmanager
 from dataclasses import dataclass
 from hashlib import sha256
 from importlib import resources
@@ -48,9 +49,20 @@ class Catalog:
             for sound_id, (description, digest) in STARTERS.items():
                 db.execute('INSERT OR IGNORE INTO sounds VALUES (?, ?, ?, ?, ?, NULL)', (sound_id, description, 'packaged', MEDIA_TYPE, digest))
 
+    @contextmanager
     def _connect(self):
+        """One transaction on a connection that is always closed.
+
+        sqlite3's own context manager only commits or rolls back; it never closes, so
+        each call would hold a file descriptor until garbage collection (EARS-144 review).
+        """
         # mode=rw prevents accidentally recreating a deleted store on read.
-        return sqlite3.connect(self.path.resolve().as_uri() + '?mode=rw', uri=True, timeout=5)
+        db = sqlite3.connect(self.path.resolve().as_uri() + '?mode=rw', uri=True, timeout=5)
+        try:
+            with db:
+                yield db
+        finally:
+            db.close()
 
     def upload(self, sound_id, description, source, media_type):
         """Validate bounded stream and atomically create a new immutable ID."""
@@ -86,12 +98,14 @@ class Catalog:
 
     def preview(self, sound_id):
         slug(sound_id, '/sound_id')
+        meta = ('', '', '')
         try:
             with self._connect() as db:
                 row = db.execute('SELECT description,kind,media_type,digest,length(payload) FROM sounds WHERE id=?', (sound_id,)).fetchone()
                 if row is None:
                     return Result(sound_id, 'unavailable', 'Choose an existing ID or restore the catalog.')
                 description, kind, media_type, digest, size = row
+                meta = (description, media_type, digest)
                 if kind == 'upload':
                     if size is None or size > MAX_BYTES:
                         return Result(sound_id, 'invalid', 'Restore the original upload from backup.', description, media_type, digest)
@@ -111,6 +125,6 @@ class Catalog:
             validate_wav(data, media_type)
             return Result(sound_id, 'available', '', description, media_type, digest, data)
         except MediaError:
-            return Result(sound_id, 'invalid', 'Restore the exact valid original asset.')
+            return Result(sound_id, 'invalid', 'Restore the exact valid original asset.', *meta)
         except (OSError, sqlite3.Error, TypeError, ValueError):
-            return Result(sound_id, 'unknown', 'Storage could not be checked; repair access and retry.')
+            return Result(sound_id, 'unknown', 'Storage could not be checked; repair access and retry.', *meta)

@@ -25,6 +25,12 @@ Uploads accept **only** canonical RIFF/WAVE PCM with a 16-byte fmt chunk followe
 
 The three WAVs were originally synthesized for this project by the Hermes coding agent (AutomaticAI project contributor), using the checked-in `scripts/generate_notification_sounds.py`: deterministic mathematical tones/envelopes and seeded pseudorandom filtered noise, no third-party samples, recordings or external CC0 assets. They are contributed under this repository's MIT license, including redistribution and modification rights, with the license notice retained. `school-bell` is a synthesized multi-partial decaying bell; `chime` is a three-note synthesized sequence; `deploy-whoosh` is tapered filtered synthetic noise. These are descriptions of the synthesis, not listening findings. The generator performs the synthesis and WAV encoding; no other transformation or source asset was used. Digests are pinned in `catalog.py`; packaged files must be retained in the wheel.
 
-The `audio-ear` blind-describe panel was **not run**: it incurs metered inference spend not authorized for this work. No perceptual evidence or hearing claim is made, and this is not a taste gate.
+**Blind listen (audio-ear `describe`, 2026-12-23, panel gemini-4-carbon, gpt-6.3-astra, qwen3.8-omni-flash, $0.04 total, no brief).** Run after landing as part of the independent review. All three models heard synthetic, dry sounds:
+
+- `school-bell`: a single electronic ding or ringer (microwave, lift, desk bell), "not much like a mechanical school bell". All three models agree it does not read as a school bell. Two noted a slight wavering or shimmer.
+- `chime`: a clean electronic UI or phone notification of two to four notes, thin, with no low end.
+- `deploy-whoosh`: a filtered white-noise swell or air rush, about 0.4–1 s. Two models said it ends abruptly, one heard a click at the end, and one noted a slightly overloaded peak.
+
+These are descriptions, not a taste verdict, and they gate nothing. The concrete finding is that `school-bell` is mislabelled for what it sounds like. A better bell ships under a new ID (for example `school-bell-v2`), because existing IDs never rebind. That follow-up is tracked in Earshot's deferred work.
 
 The EARS-143 revision-store validation port is not present in the base revision; its integration is unproved and belongs to EARS-149. EARS-148 owns actual delivery-time rechecks and the reusable delivery caller. This library does not register a catalog, deploy, route, or publish any events.
