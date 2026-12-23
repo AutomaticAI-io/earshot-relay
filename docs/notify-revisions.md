@@ -83,7 +83,9 @@ ambiguous storage/commit result raises `UnknownOutcome`: do not retry it.
 `reconcile(id)` is read-only and returns applied with its revision, not-applied
 with a reason, or unknown. Missing IDs and pending reservations are unknown;
 absence cannot prove a writer won't still commit. An unavailable store also
-returns unknown. Integrity failure raises `Corrupt`, never a definite outcome.
+returns unknown. Integrity failure raises `Corrupt`, never a definite outcome;
+that includes a physically damaged or non-SQLite file (`SQLITE_CORRUPT`,
+`SQLITE_NOTADB`), which is never reported as unknown.
 
 If a reserved submission must be abandoned, `fence(id)` explicitly takes the
 same immediate writer lock and closes a still-pending reservation as not-applied.
