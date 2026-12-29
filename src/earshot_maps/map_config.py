@@ -15,7 +15,7 @@ from earshot_notify.store import RevisionStore
 
 READ = frozenset({"active", "history", "reconcile"})
 WRITE = frozenset({"propose", "reject", "approve", "undo"})
-OPS = READ | WRITE | {"event"}
+OPS = READ | WRITE | {"event", "journal"}
 # Installation and map names are URL path segments on every transport; reject
 # anything (slashes, dot segments, percent signs) that would not round-trip.
 IDENTIFIER = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")

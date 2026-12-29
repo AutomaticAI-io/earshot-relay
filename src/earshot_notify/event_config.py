@@ -62,6 +62,10 @@ def open_events(path, *, revisions=None, initialize=False, policy=None, sound_av
     store_options = {"policy": policy, "sound_available": sound_available}
     store = (AdmissionStore.initialize(revisions, data["witness"], **store_options) if initialize
              else AdmissionStore(revisions, data["witness"], **store_options))
+    if catalog is not None:
+        # Approval and admission must consult the same installation catalog.
+        # Bind only after configuration and the witnessed store both validate.
+        revisions.sound_available = sound_available
     return EventService(store, grants, catalog)
 
 

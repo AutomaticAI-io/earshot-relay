@@ -960,7 +960,7 @@ def create_app(relay: Relay, *, serve_beacons: bool | None = None, mcp: bool = T
 
     if map_service is not None:
         from earshot_maps.map_api import install as install_maps
-        install_maps(app, map_service)
+        install_maps(app, map_service, event_service)
     from .pairing_api import install as install_pairing
     install_pairing(app, relay)
     from .device_beacon_api import install as install_device_beacons

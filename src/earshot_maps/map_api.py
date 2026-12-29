@@ -7,6 +7,26 @@ from contextlib import asynccontextmanager
 
 from fastapi import APIRouter, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
+from fastapi import Depends
+from pydantic import BaseModel
+
+from earshot_notify.event_http import bearer_scheme
+
+
+class JournalDelivery(BaseModel):
+    state: str
+    evidence: str
+    device_identity: str
+    device_outcome: str
+
+
+class JournalOccurrence(BaseModel):
+    occurrence_id: str
+    revision: int
+    state: str
+    disposition: str
+    late_count: int
+    delivery: JournalDelivery
 
 from .map_config import WRITE
 from .map_service import AccessDenied
@@ -21,7 +41,7 @@ def _token(request):
     return parts[1] if len(parts) == 2 and parts[0].lower() == "bearer" else None
 
 
-def install(app: FastAPI, service):
+def install(app: FastAPI, service, event_service=None):
     router = APIRouter(prefix="/v1/maps", tags=["maps"])
 
     def call(request, method, installation, map_name, *args):
@@ -42,6 +62,38 @@ def install(app: FastAPI, service):
             raise HTTPException(503, "map store unavailable") from None
         except (ValueError, TypeError):
             raise HTTPException(400, "invalid map request") from None
+
+    @router.get("/{installation}/{map_name}/occurrences/{occurrence_id}",
+                response_model=JournalOccurrence, dependencies=[Depends(bearer_scheme)],
+                description="Requires the map principal's explicit journal operation. Transport acceptance does not establish device playback.",
+                responses={403: {"description": "Not authorized"}, 404: {"description": "Occurrence absent"},
+                           503: {"description": "Journal unavailable"}})
+    def journal(installation: str, map_name: str, occurrence_id: str, request: Request):
+        # Authorize before opening the event store or revealing whether it exists.
+        try:
+            service._scope(_token(request), installation, map_name, "journal")
+        except Exception:
+            raise HTTPException(403, "request not permitted") from None
+        import os
+        from earshot_notify.admission import AdmissionError
+        from earshot_notify.journal import occurrence
+        try:
+            if event_service is None:
+                raise ValueError("event service unavailable")
+            revisions = event_service.store.revisions
+            if (revisions.installation != service.installation or
+                    os.path.realpath(revisions.path) != os.path.realpath(service.store.path)):
+                raise ValueError("store mismatch")
+            result = occurrence(event_service.store, occurrence_id)
+        except AdmissionError as exc:
+            if exc.code == 'invalid':
+                raise HTTPException(400, "invalid occurrence") from None
+            raise HTTPException(503, "journal unavailable") from None
+        except Exception:
+            raise HTTPException(503, "journal unavailable") from None
+        if result is None:
+            raise HTTPException(404, "occurrence absent")
+        return JSONResponse(result, headers={"Cache-Control": "no-store"})
 
     @router.get("/{installation}/{map_name}/active")
     def active(installation: str, map_name: str, request: Request):
@@ -118,7 +170,7 @@ def host_app(service, event_service=None):
             yield
 
     app = FastAPI(title="Earshot host map control", lifespan=lifespan)
-    install(app, service)
+    install(app, service, event_service)
     from earshot_notify.event_http import OPENAPI, RESPONSES, receive_event, bearer_scheme
     from fastapi import Depends
 

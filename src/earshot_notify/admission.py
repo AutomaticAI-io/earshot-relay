@@ -596,6 +596,11 @@ class AdmissionStore:
                 outcome = 'unknown'
             db.execute('DELETE FROM admission_outbox WHERE occurrence_id=?', (occurrence,))
             decision['dispatch_outcome'] = outcome
+            # EARS-148's seat adapter reports a transport effect, not a device
+            # receipt. Persist unknown rather than inventing device identity or
+            # claiming playback from transport acceptance.
+            decision['device_identity'] = 'unknown'
+            decision['device_outcome'] = 'unknown'
             if evidence is not None and not (outcome == 'unknown' and evidence != 'effect_unknown'):
                 decision['dispatch_evidence'] = evidence
             db.execute('UPDATE admission_occurrences SET decision=? WHERE occurrence_id=?', (_json(decision), occurrence))

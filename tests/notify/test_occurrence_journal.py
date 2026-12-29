@@ -34,6 +34,10 @@ def test_projection_lifecycle_restart_late_and_no_body(tmp_path):
     with revisions._connection() as db:
         assert db.execute('SELECT count(*) FROM admission_inputs').fetchone()[0] == 0
         assert db.execute('SELECT count(*) FROM admission_outbox').fetchone()[0] == 0
+        stored = json.loads(db.execute('SELECT decision FROM admission_occurrences WHERE occurrence_id=?', (ident(1),)).fetchone()[0])
+        assert stored['device_identity'] == stored['device_outcome'] == 'unknown'
+        assert stored['dispatch_evidence'] == 'effect_unknown'
+        assert 'sensitive content' not in json.dumps(stored)
 
 
 def test_installation_isolation_and_invalid_key(tmp_path):

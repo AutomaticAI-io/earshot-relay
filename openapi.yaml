@@ -471,6 +471,54 @@ paths:
           description: Backpressure or temporarily unavailable
       security:
       - EventBearer: []
+  /v1/maps/{installation}/{map_name}/occurrences/{occurrence_id}:
+    get:
+      tags:
+      - maps
+      summary: Journal
+      description: Requires the map principal's explicit journal operation. Transport acceptance does
+        not establish device playback.
+      operationId: journal_v1_maps__installation___map_name__occurrences__occurrence_id__get
+      security:
+      - EventBearer: []
+      parameters:
+      - name: installation
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Installation
+      - name: map_name
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Map Name
+      - name: occurrence_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Occurrence Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JournalOccurrence'
+        '403':
+          description: Not authorized
+        '404':
+          description: Occurrence absent
+        '503':
+          description: Journal unavailable
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /v1/maps/{installation}/{map_name}/active:
     get:
       tags:
@@ -2370,6 +2418,55 @@ components:
       - since_upload_ms
       - error
       title: HopModel
+    JournalDelivery:
+      properties:
+        state:
+          type: string
+          title: State
+        evidence:
+          type: string
+          title: Evidence
+        device_identity:
+          type: string
+          title: Device Identity
+        device_outcome:
+          type: string
+          title: Device Outcome
+      type: object
+      required:
+      - state
+      - evidence
+      - device_identity
+      - device_outcome
+      title: JournalDelivery
+    JournalOccurrence:
+      properties:
+        occurrence_id:
+          type: string
+          title: Occurrence Id
+        revision:
+          type: integer
+          title: Revision
+        state:
+          type: string
+          title: State
+        disposition:
+          type: string
+          title: Disposition
+        late_count:
+          type: integer
+          title: Late Count
+        delivery:
+          $ref: '#/components/schemas/JournalDelivery'
+      type: object
+      required:
+      - occurrence_id
+      - revision
+      - state
+      - disposition
+      - late_count
+      - delivery
+      title: JournalOccurrence
     MessageAccepted:
       properties:
         id:
