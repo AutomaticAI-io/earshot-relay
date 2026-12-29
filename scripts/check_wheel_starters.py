@@ -30,16 +30,31 @@ def check(c, expected):
 
 with tempfile.TemporaryDirectory() as root:
     every = {sound_id: digest for sound_id, (_, digest) in catalog.STARTERS.items()}
-    check(Catalog(Path(root, 'fresh')), every)
+    fresh = Path(root, 'fresh')
+    fresh_catalog = Catalog(fresh)
+    check(fresh_catalog, every)
+    # A runtime reopen must not reconstruct deleted seeded rows. Include both
+    # a direct legacy ID and the collision-safe starter's persisted binding.
+    with sqlite3.connect(fresh_catalog.path) as db:
+        bound = db.execute("SELECT sound_id FROM starter_bindings WHERE asset_id='school-bell-v2'").fetchone()[0]
+        db.executemany('DELETE FROM sounds WHERE id=?', [('chime',), (bound,)])
+    for _ in range(2):
+        reopened = Catalog(fresh)
+        for sound_id in ('chime', bound):
+            assert reopened.check(sound_id).status == 'unavailable', sound_id
+        with sqlite3.connect(reopened.path) as db:
+            assert db.execute('SELECT count(*) FROM sounds WHERE id IN (?, ?)', ('chime', bound)).fetchone()[0] == 0
+            assert db.execute("SELECT sound_id FROM starter_bindings WHERE asset_id='school-bell-v2'").fetchone() == (bound,)
 
     # A catalog written by the release before starter_bindings existed.
     legacy = Path(root, 'legacy')
     path = Catalog(legacy).path
     with sqlite3.connect(path) as db:
         db.execute('DROP TABLE starter_bindings')
+        db.execute('DROP TABLE starter_seeds')
         db.execute("DELETE FROM sounds WHERE id NOT IN (%s)" % ','.join('?' * len(catalog.LEGACY_STARTERS)), tuple(catalog.LEGACY_STARTERS))
     db.close()
     for _ in range(2):
         check(Catalog(legacy), every)
 
-print(f'ok: {len(every)} starters previewable from the installed wheel, fresh and upgraded')
+print(f'ok: {len(every)} starters previewable from the installed wheel, fresh and upgraded; deleted seeds stay unavailable on restart')
