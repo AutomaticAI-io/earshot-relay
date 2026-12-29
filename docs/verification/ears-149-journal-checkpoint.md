@@ -25,6 +25,14 @@ SQLite logical deletes are not secure erasure. WAL, database pages, snapshots an
 - The inspected `scripts/docker_smoke.py` ran against its own loopback Moto and throwaway Docker container/volume: **PASS docker smoke**, exit 0. Its isolated synthetic text/bucket/beacon compatibility checks do not establish playback. The generated image was removed. The smoke build preceded the final catalog-binding change, so final source is instead covered by the focused and broad runs and final wheel proof.
 - No live sends, audio generation, deployed services, device access or production changes. Provider compatibility containers were not run. Physical proof and production enablement remain unknown.
 
+## Independent review repair round
+
+- Reproduced the reviewed failure by inspecting its probe: opening the configured event service reconstructed a deleted `chime`. Starter creation now records per-asset seed markers atomically, migrates existing legacy catalogs without recreating missing legacy rows, respects existing collision-safe bindings, and refuses an incomplete marked schema. Reserved starter identities cannot be uploaded over deleted seeded records. A missing v2 binding in the prior collision-safe schema is not guessed or repaired.
+- Configured map approval → admission → actual `open_events` restart → dispatcher was tested against deleted starter row, corrupt digest and unavailable packaged asset. Each produced the respective unavailable/invalid evidence, no inert seat send. A transaction-injected binding failure rolled back both row and marker, then succeeded on retry. The tests also cover legacy upgrade collisions, repeated restart and deleted-ID upload refusal.
+- Unknown/missing/future/wrong-type disposition with no outbox projects unknown rather than a false negative. Malformed decision and terminal/outbox conflict refuse continuity, with no private marker leaked; a known `unmatched` decision remains a positive no-dispatch control.
+- Repair-round focused map, event, catalog, upgrade, journal, dispatch and admission tests: **88 passed, 9 multiprocessing warnings**, exit 0. OpenAPI check and `git diff --check` exited 0. A privately built and installed wheel passed a separate legacy-schema, fresh starter and deleted-row restart check: **4 starters**, exit 0.
+- **Existing wheel starter CI script fails on this candidate**, exit 1: it creates a current catalog and drops `starter_bindings` while leaving the new seed markers, which is now deliberately refused as an incomplete marked schema rather than silently repaired. It must instead construct an authentic pre-marker legacy schema (as the private wheel check did). `scripts/check_wheel_starters.py` is outside this worker's expressly owned paths, so it was not changed. The earlier broad suite and Docker smoke predate this repair; they were not rerun in this focused round.
+
 ## AC / CONTRACTS §7 status (pass, fail, unknown)
 
 | Criterion | Status and bounded evidence |

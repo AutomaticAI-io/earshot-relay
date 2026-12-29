@@ -94,3 +94,43 @@ def test_inflight_projection_and_recovery(tmp_path):
     assert dispatcher.recover() == 1
     assert occurrence(reopened, ident(1))['delivery']['state'] == 'unknown'
     assert dispatcher.recover() == 0
+
+
+@pytest.mark.parametrize('encoded,expected', [
+    (json.dumps({'outcome': 'private-future', 'message': 'private-marker'}), 'unknown'),
+    (json.dumps({'message': 'private-marker'}), 'unknown'),
+    (json.dumps({'outcome': ['private-marker']}), 'unknown'),
+    (json.dumps({'outcome': 'unmatched', 'message': 'private-marker'}), 'not_dispatched'),
+    ('{private-marker', 'refused'),
+    (json.dumps(['private-marker']), 'refused'),
+])
+def test_unknown_decisions_never_assert_silence_or_leak(tmp_path, encoded, expected):
+    revisions, store = setup(tmp_path, policy=Allow())
+    store.admit(body(1), kind='raw', provenance='fixture')
+    store.clock = lambda: 106
+    store.close(ident(1))
+    with store._transaction() as db:
+        db.execute('DELETE FROM admission_outbox WHERE occurrence_id=?', (ident(1),))
+        db.execute('UPDATE admission_occurrences SET decision=? WHERE occurrence_id=?', (encoded, ident(1)))
+    if expected == 'refused':
+        with pytest.raises(AdmissionError) as exc:
+            occurrence(store, ident(1))
+        assert exc.value.code == 'continuity_unavailable'
+    else:
+        projected = occurrence(store, ident(1))
+        assert projected['delivery']['state'] == expected
+        assert projected['delivery']['evidence'] == ('decision' if expected == 'not_dispatched' else 'unknown')
+        assert 'private' not in json.dumps(projected)
+
+
+def test_terminal_with_outbox_conflict_refused_without_leak(tmp_path):
+    revisions, store = setup(tmp_path, policy=Allow()); approve(revisions)
+    store.admit(body(1), kind='raw', provenance='fixture')
+    store.clock = lambda: 106
+    store.close(ident(1))
+    with store._transaction() as db:
+        db.execute('UPDATE admission_occurrences SET decision=? WHERE occurrence_id=?',
+                   (json.dumps({'outcome': 'matched', 'dispatch_outcome': 'completed', 'secret': 'private-marker'}), ident(1)))
+    with pytest.raises(AdmissionError) as exc:
+        occurrence(store, ident(1))
+    assert exc.value.code == 'continuity_unavailable' and 'private-marker' not in str(exc.value)

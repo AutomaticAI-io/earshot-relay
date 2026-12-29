@@ -107,6 +107,36 @@ def test_real_catalog_rechecked_after_map_service_approval_and_restart(tmp_path,
         assert projected.json()['delivery']['state'] == 'failed'
 
 
+@pytest.mark.parametrize('mutation,evidence', [('deleted', 'sound_unavailable'), ('corrupt', 'sound_invalid'), ('unavailable', 'sound_unavailable')])
+def test_seeded_starter_rechecked_after_actual_event_restart(tmp_path, monkeypatch, mutation, evidence):
+    service, key, c, events = rig(tmp_path)
+    with TestClient(host_app(service, events)) as client:
+        assert approve_rule(client, key, sound='chime')['status'] == 'applied'
+        events.store.admit(body(1), kind='raw', provenance='fixture')
+        events.store.clock = lambda: 106
+        assert events.store.close(ident(1))['outcome'] == 'matched'
+        if mutation == 'deleted':
+            with sqlite3.connect(c.path) as db:
+                db.execute("DELETE FROM sounds WHERE id='chime'")
+        elif mutation == 'corrupt':
+            with sqlite3.connect(c.path) as db:
+                db.execute("UPDATE sounds SET digest=? WHERE id='chime'", ('0' * 64,))
+        else:
+            from earshot_notify import catalog as module
+            real_files = module.resources.files
+            class MissingAsset:
+                def joinpath(self, *args): return self
+                def open(self, *args): raise FileNotFoundError()
+            monkeypatch.setattr(module.resources, 'files', lambda package: MissingAsset())
+        restarted = open_events(tmp_path / 'events.json', revisions=service.store)
+        seat = FakeSeat()
+        result = Dispatcher(restarted.store, restarted.catalog, seat_adapter=seat).dispatch(ident(1))
+        assert result['dispatch_evidence'] == evidence and not seat.sent
+        assert occurrence(restarted.store, ident(1))['delivery']['evidence'] == evidence
+        if mutation == 'unavailable':
+            monkeypatch.setattr(module.resources, 'files', real_files)
+
+
 def test_mismatched_event_store_refused_before_projection(tmp_path):
     service, _, _, events = rig(tmp_path)
     other_path = tmp_path / 'other'

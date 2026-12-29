@@ -121,3 +121,48 @@ def test_old_id_cannot_be_rebound_on_package_upgrade(tmp_path, monkeypatch):
     assert result.status == 'invalid' and result.data is None
     with sqlite3.connect(c.path) as db:
         assert db.execute("SELECT digest FROM sounds WHERE id='chime'").fetchone()[0] == original.digest
+
+
+def test_deleted_seed_remains_reserved_against_upload(tmp_path):
+    c = Catalog(tmp_path)
+    with sqlite3.connect(c.path) as db:
+        db.execute("DELETE FROM sounds WHERE id IN ('chime', 'school-bell-v2')")
+    c = Catalog(tmp_path)
+    for name in ('chime', 'school-bell-v2'):
+        assert c.check(name).status == 'unavailable'
+        with pytest.raises(CollisionError):
+            c.upload(name, 'replacement', io.BytesIO(pcm()), 'audio/wav')
+
+
+def test_pre_marker_migration_does_not_repair_missing_seed_or_binding(tmp_path):
+    c = Catalog(tmp_path)
+    with sqlite3.connect(c.path) as db:
+        db.execute('DROP TABLE starter_seeds')
+        db.execute("DELETE FROM sounds WHERE id='chime'")
+        db.execute("DELETE FROM starter_bindings WHERE asset_id='school-bell-v2'")
+    c = Catalog(tmp_path)
+    assert c.check('chime').status == 'unavailable'
+    with sqlite3.connect(c.path) as db:
+        assert db.execute("SELECT sound_id FROM starter_bindings WHERE asset_id='school-bell-v2'").fetchone() is None
+        assert db.execute("SELECT count(*) FROM sounds WHERE id LIKE 'school-bell-v2%'").fetchone() == (1,)
+    assert Catalog(tmp_path).check('chime').status == 'unavailable'
+
+
+def test_initial_seed_transaction_rolls_back_on_binding_failure(tmp_path, monkeypatch):
+    path = tmp_path / 'catalog.sqlite3'
+    tmp_path.mkdir(exist_ok=True)
+    with sqlite3.connect(path) as db:
+        db.execute('CREATE TABLE sounds (id TEXT PRIMARY KEY, description TEXT NOT NULL, kind TEXT NOT NULL, media_type TEXT NOT NULL, digest TEXT NOT NULL, payload BLOB)')
+        db.execute('CREATE TABLE starter_bindings (asset_id TEXT PRIMARY KEY, sound_id TEXT NOT NULL UNIQUE)')
+        db.execute("CREATE TRIGGER stop_binding BEFORE INSERT ON starter_bindings BEGIN SELECT RAISE(ABORT, 'fixture'); END")
+    monkeypatch.setitem(STARTERS, 'new-fixture', ('fixture', '0' * 64))
+    with pytest.raises(sqlite3.IntegrityError):
+        Catalog(tmp_path)
+    with sqlite3.connect(path) as db:
+        assert db.execute("SELECT count(*) FROM sounds WHERE id='new-fixture'").fetchone() == (0,)
+        assert db.execute("SELECT count(*) FROM sqlite_master WHERE name='starter_seeds'").fetchone() == (0,)
+        db.execute('DROP TRIGGER stop_binding')
+    Catalog(tmp_path)
+    with sqlite3.connect(path) as db:
+        assert db.execute("SELECT sound_id FROM starter_bindings WHERE asset_id='new-fixture'").fetchone() == ('new-fixture',)
+        assert db.execute("SELECT asset_id FROM starter_seeds WHERE asset_id='new-fixture'").fetchone() == ('new-fixture',)

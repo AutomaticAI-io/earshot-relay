@@ -50,13 +50,31 @@ class Catalog:
         with self._connect() as db:
             # Serialize competing initializers and uploads while selecting permanent IDs.
             db.execute('BEGIN IMMEDIATE')
+            had_sounds = db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='sounds'").fetchone() is not None
+            had_bindings = db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='starter_bindings'").fetchone() is not None
+            had_seeds = db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='starter_seeds'").fetchone() is not None
+            if had_seeds and (not had_sounds or not had_bindings):
+                raise sqlite3.DatabaseError('catalog schema incomplete')
             db.execute('CREATE TABLE IF NOT EXISTS sounds (id TEXT PRIMARY KEY, description TEXT NOT NULL, kind TEXT NOT NULL, media_type TEXT NOT NULL, digest TEXT NOT NULL, payload BLOB)')
             db.execute('CREATE TABLE IF NOT EXISTS starter_bindings (asset_id TEXT PRIMARY KEY, sound_id TEXT NOT NULL UNIQUE)')
+            db.execute('CREATE TABLE IF NOT EXISTS starter_seeds (asset_id TEXT PRIMARY KEY)')
             for asset_id, (description, digest) in STARTERS.items():
+                if db.execute('SELECT 1 FROM starter_seeds WHERE asset_id=?', (asset_id,)).fetchone():
+                    continue
                 if asset_id in LEGACY_STARTERS:
-                    db.execute('INSERT OR IGNORE INTO sounds VALUES (?, ?, ?, ?, ?, NULL)', (asset_id, description, 'packaged', MEDIA_TYPE, digest))
+                    # Existing catalogs had already seeded these IDs. A missing row
+                    # is not permission to repair or rebind it during migration.
+                    if not had_sounds:
+                        db.execute('INSERT INTO sounds VALUES (?, ?, ?, ?, ?, NULL)', (asset_id, description, 'packaged', MEDIA_TYPE, digest))
+                    db.execute('INSERT INTO starter_seeds VALUES (?)', (asset_id,))
                     continue
                 if db.execute('SELECT 1 FROM starter_bindings WHERE asset_id=?', (asset_id,)).fetchone():
+                    db.execute('INSERT INTO starter_seeds VALUES (?)', (asset_id,))
+                    continue
+                # The previous collision-safe release always seeded v2 with its
+                # binding. A missing binding in that schema is damage, not a new ID.
+                if asset_id == 'school-bell-v2' and had_bindings:
+                    db.execute('INSERT INTO starter_seeds VALUES (?)', (asset_id,))
                     continue
                 candidate = asset_id
                 suffix = 0
@@ -66,6 +84,7 @@ class Catalog:
                     candidate = asset_id[:64-len(ending)] + ending
                 db.execute('INSERT INTO sounds VALUES (?, ?, ?, ?, ?, NULL)', (candidate, description, 'packaged', MEDIA_TYPE, digest))
                 db.execute('INSERT INTO starter_bindings VALUES (?, ?)', (asset_id, candidate))
+                db.execute('INSERT INTO starter_seeds VALUES (?)', (asset_id,))
 
     @contextmanager
     def _connect(self):
@@ -92,6 +111,10 @@ class Catalog:
         digest = sha256(data).hexdigest()
         with self._connect() as db:
             try:
+                db.execute('BEGIN IMMEDIATE')
+                if (sound_id in STARTERS or
+                        db.execute('SELECT 1 FROM starter_bindings WHERE sound_id=?', (sound_id,)).fetchone()):
+                    raise CollisionError('sound ID already bound; choose a new ID')
                 db.execute('INSERT INTO sounds VALUES (?, ?, ?, ?, ?, ?)', (sound_id, description, 'upload', media_type, digest, data))
             except sqlite3.IntegrityError as exc:
                 raise CollisionError('sound ID already bound; choose a new ID') from exc

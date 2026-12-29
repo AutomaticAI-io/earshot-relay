@@ -12,6 +12,7 @@ from .errors import ContractError
 _DECISIONS = frozenset({'matched', 'default', 'missing_origin', 'source_disabled',
                         'unmatched', 'sound_unavailable', 'speech_missing',
                         'policy_refused', 'policy_unavailable', 'coalesced', 'burst_limited'})
+_SILENT = _DECISIONS - {'matched', 'default'}
 _TERMINALS = frozenset({'completed', 'failed', 'unknown', 'cancelled'})
 _EVIDENCE = frozenset({'transport_accepted', 'sound_unavailable', 'sound_invalid',
                        'sound_unknown', 'seat_unavailable', 'target_refused',
@@ -63,7 +64,7 @@ def occurrence(store, occurrence_id):
                 value = decision.get('dispatch_evidence')
                 evidence = value if isinstance(value, str) and value in _EVIDENCE else 'unknown'
             elif outbox is None:
-                delivery, evidence = ('unknown', 'unknown') if disposition in ('matched', 'default') else ('not_dispatched', 'decision')
+                delivery, evidence = ('not_dispatched', 'decision') if disposition in _SILENT else ('unknown', 'unknown')
             elif outbox[0] in ('ready', 'inflight'):
                 delivery, evidence = outbox[0], 'outbox'
             else:

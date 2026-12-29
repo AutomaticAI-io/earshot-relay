@@ -38,6 +38,7 @@ def test_upgrade_collision_and_restart(tmp_path, monkeypatch):
     # The old release had no binding table.
     with sqlite3.connect(c.path) as db:
         db.execute('DROP TABLE starter_bindings')
+        db.execute('DROP TABLE starter_seeds')
     monkeypatch.setattr(module, 'STARTERS', actual)
     new = resources.files('earshot_notify').joinpath('assets', 'school-bell-v2.wav').read_bytes()
     for _ in range(3):
@@ -62,6 +63,7 @@ def test_fresh_and_old_upgrade_without_collision(tmp_path, monkeypatch):
             original = old_catalog.preview('school-bell').data
             with sqlite3.connect(old_catalog.path) as db:
                 db.execute('DROP TABLE starter_bindings')
+                db.execute('DROP TABLE starter_seeds')
             monkeypatch.setattr(module, 'STARTERS', actual)
         c = Catalog(path)
         old = resources.files('earshot_notify').joinpath('assets', 'school-bell.wav').read_bytes()
