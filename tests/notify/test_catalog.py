@@ -6,7 +6,7 @@ from hashlib import sha256
 
 import pytest
 
-from earshot_notify.catalog import Catalog, CollisionError, STARTERS
+from earshot_notify.catalog import Catalog, CatalogUnresolvedError, CollisionError, STARTERS
 from earshot_notify.media import MAX_BYTES, MediaError, validate_wav
 from earshot_notify.snapshot import slug
 
@@ -134,6 +134,24 @@ def test_deleted_seed_remains_reserved_against_upload(tmp_path):
             c.upload(name, 'replacement', io.BytesIO(pcm()), 'audio/wav')
 
 
+@pytest.mark.parametrize('mutation', ['delete', 'redirect'])
+def test_missing_or_changed_required_binding_fails_closed_across_reopen(tmp_path, mutation):
+    c = Catalog(tmp_path)
+    with sqlite3.connect(c.path) as db:
+        assert db.execute("SELECT sound_id FROM starter_seeds WHERE asset_id='school-bell-v2'").fetchone() == ('school-bell-v2',)
+        if mutation == 'delete':
+            db.execute("DELETE FROM starter_bindings WHERE asset_id='school-bell-v2'")
+        else:
+            db.execute("UPDATE starter_bindings SET sound_id='different' WHERE asset_id='school-bell-v2'")
+    for _ in range(2):
+        c = Catalog(tmp_path)
+        assert c.check('school-bell-v2').status == 'unknown'
+        assert c.list()[0].status == 'unknown'
+        assert not c.sound_available('school-bell-v2')
+        with pytest.raises(CatalogUnresolvedError):
+            c.upload('not-a-guessed-prefix', 'unsafe', io.BytesIO(pcm()), 'audio/wav')
+
+
 def test_pre_marker_migration_does_not_repair_missing_seed_or_binding(tmp_path):
     c = Catalog(tmp_path)
     with sqlite3.connect(c.path) as db:
@@ -141,11 +159,29 @@ def test_pre_marker_migration_does_not_repair_missing_seed_or_binding(tmp_path):
         db.execute("DELETE FROM sounds WHERE id='chime'")
         db.execute("DELETE FROM starter_bindings WHERE asset_id='school-bell-v2'")
     c = Catalog(tmp_path)
-    assert c.check('chime').status == 'unavailable'
+    assert c.check('chime').status == 'unknown'
+    with pytest.raises(CatalogUnresolvedError):
+        c.upload('arbitrary', 'replacement', io.BytesIO(pcm()), 'audio/wav')
     with sqlite3.connect(c.path) as db:
         assert db.execute("SELECT sound_id FROM starter_bindings WHERE asset_id='school-bell-v2'").fetchone() is None
         assert db.execute("SELECT count(*) FROM sounds WHERE id LIKE 'school-bell-v2%'").fetchone() == (1,)
-    assert Catalog(tmp_path).check('chime').status == 'unavailable'
+    assert Catalog(tmp_path).check('chime').status == 'unknown'
+
+
+def test_marker_upgrade_records_existing_binding_or_retains_unknown(tmp_path):
+    for missing in (False, True):
+        directory = tmp_path / str(missing)
+        c = Catalog(directory)
+        with sqlite3.connect(c.path) as db:
+            db.execute('DROP TABLE starter_seeds')
+            db.execute('CREATE TABLE starter_seeds (asset_id TEXT PRIMARY KEY)')
+            db.executemany('INSERT INTO starter_seeds VALUES (?)', [(name,) for name in STARTERS])
+            if missing:
+                db.execute("DELETE FROM starter_bindings WHERE asset_id='school-bell-v2'")
+        c = Catalog(directory)
+        with sqlite3.connect(c.path) as db:
+            assert db.execute("SELECT sound_id FROM starter_seeds WHERE asset_id='school-bell-v2'").fetchone() == ((None,) if missing else ('school-bell-v2',))
+        assert c.check('school-bell-v2').status == ('unknown' if missing else 'available')
 
 
 def test_initial_seed_transaction_rolls_back_on_binding_failure(tmp_path, monkeypatch):

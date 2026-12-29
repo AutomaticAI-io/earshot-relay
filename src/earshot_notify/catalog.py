@@ -36,6 +36,19 @@ class CollisionError(ValueError):
     pass
 
 
+class CatalogUnresolvedError(RuntimeError):
+    """Starter identity history is incomplete; restore authoritative catalog state."""
+
+
+def _bindings_resolved(db):
+    for asset_id in STARTERS.keys() - LEGACY_STARTERS:
+        row = db.execute('SELECT sound_id FROM starter_seeds WHERE asset_id=?', (asset_id,)).fetchone()
+        binding = db.execute('SELECT sound_id FROM starter_bindings WHERE asset_id=?', (asset_id,)).fetchone()
+        if row is None or row[0] is None or binding != row:
+            return False
+    return True
+
+
 class Catalog:
     def __init__(self, directory):
         self.directory = Path(directory)
@@ -57,7 +70,13 @@ class Catalog:
                 raise sqlite3.DatabaseError('catalog schema incomplete')
             db.execute('CREATE TABLE IF NOT EXISTS sounds (id TEXT PRIMARY KEY, description TEXT NOT NULL, kind TEXT NOT NULL, media_type TEXT NOT NULL, digest TEXT NOT NULL, payload BLOB)')
             db.execute('CREATE TABLE IF NOT EXISTS starter_bindings (asset_id TEXT PRIMARY KEY, sound_id TEXT NOT NULL UNIQUE)')
-            db.execute('CREATE TABLE IF NOT EXISTS starter_seeds (asset_id TEXT PRIMARY KEY)')
+            db.execute('CREATE TABLE IF NOT EXISTS starter_seeds (asset_id TEXT PRIMARY KEY, sound_id TEXT)')
+            columns = {row[1] for row in db.execute('PRAGMA table_info(starter_seeds)')}
+            if 'sound_id' not in columns:
+                db.execute('ALTER TABLE starter_seeds ADD COLUMN sound_id TEXT')
+                # The old marker never recorded an ID: preserve a present binding,
+                # but retain NULL when historical identity cannot be established.
+                db.execute('UPDATE starter_seeds SET sound_id=(SELECT sound_id FROM starter_bindings WHERE starter_bindings.asset_id=starter_seeds.asset_id)')
             for asset_id, (description, digest) in STARTERS.items():
                 if db.execute('SELECT 1 FROM starter_seeds WHERE asset_id=?', (asset_id,)).fetchone():
                     continue
@@ -66,15 +85,16 @@ class Catalog:
                     # is not permission to repair or rebind it during migration.
                     if not had_sounds:
                         db.execute('INSERT INTO sounds VALUES (?, ?, ?, ?, ?, NULL)', (asset_id, description, 'packaged', MEDIA_TYPE, digest))
-                    db.execute('INSERT INTO starter_seeds VALUES (?)', (asset_id,))
+                    db.execute('INSERT INTO starter_seeds VALUES (?, ?)', (asset_id, asset_id))
                     continue
-                if db.execute('SELECT 1 FROM starter_bindings WHERE asset_id=?', (asset_id,)).fetchone():
-                    db.execute('INSERT INTO starter_seeds VALUES (?)', (asset_id,))
+                binding = db.execute('SELECT sound_id FROM starter_bindings WHERE asset_id=?', (asset_id,)).fetchone()
+                if binding:
+                    db.execute('INSERT INTO starter_seeds VALUES (?, ?)', (asset_id, binding[0]))
                     continue
                 # The previous collision-safe release always seeded v2 with its
                 # binding. A missing binding in that schema is damage, not a new ID.
                 if asset_id == 'school-bell-v2' and had_bindings:
-                    db.execute('INSERT INTO starter_seeds VALUES (?)', (asset_id,))
+                    db.execute('INSERT INTO starter_seeds VALUES (?, NULL)', (asset_id,))
                     continue
                 candidate = asset_id
                 suffix = 0
@@ -84,7 +104,7 @@ class Catalog:
                     candidate = asset_id[:64-len(ending)] + ending
                 db.execute('INSERT INTO sounds VALUES (?, ?, ?, ?, ?, NULL)', (candidate, description, 'packaged', MEDIA_TYPE, digest))
                 db.execute('INSERT INTO starter_bindings VALUES (?, ?)', (asset_id, candidate))
-                db.execute('INSERT INTO starter_seeds VALUES (?)', (asset_id,))
+                db.execute('INSERT INTO starter_seeds VALUES (?, ?)', (asset_id, candidate))
 
     @contextmanager
     def _connect(self):
@@ -112,6 +132,8 @@ class Catalog:
         with self._connect() as db:
             try:
                 db.execute('BEGIN IMMEDIATE')
+                if not _bindings_resolved(db):
+                    raise CatalogUnresolvedError('Catalog starter bindings unresolved; restore authoritative catalog.')
                 if (sound_id in STARTERS or
                         db.execute('SELECT 1 FROM starter_bindings WHERE sound_id=?', (sound_id,)).fetchone()):
                     raise CollisionError('sound ID already bound; choose a new ID')
@@ -124,6 +146,9 @@ class Catalog:
         """Return an availability result per ID; database failure is explicit."""
         try:
             with self._connect() as db:
+                db.execute('BEGIN')
+                if not _bindings_resolved(db):
+                    return [Result('', 'unknown', 'Catalog starter bindings unresolved; restore authoritative catalog.')]
                 ids = [r[0] for r in db.execute('SELECT id FROM sounds ORDER BY id')]
         except (OSError, sqlite3.Error):
             return [Result('', 'unknown', 'Catalog unreadable; restore or repair installation storage.')]
@@ -142,6 +167,9 @@ class Catalog:
         meta = ('', '', '')
         try:
             with self._connect() as db:
+                db.execute('BEGIN')
+                if not _bindings_resolved(db):
+                    return Result(sound_id, 'unknown', 'Catalog starter bindings unresolved; restore authoritative catalog.')
                 row = db.execute('SELECT description,kind,media_type,digest,length(payload) FROM sounds WHERE id=?', (sound_id,)).fetchone()
                 if row is None:
                     return Result(sound_id, 'unavailable', 'Choose an existing ID or restore the catalog.')
@@ -154,6 +182,8 @@ class Catalog:
                 elif kind == 'packaged':
                     binding = db.execute('SELECT asset_id FROM starter_bindings WHERE sound_id=?', (sound_id,)).fetchone()
                     asset_id = binding[0] if binding else sound_id
+                    if (not binding and sound_id not in LEGACY_STARTERS):
+                        return Result(sound_id, 'invalid', 'Restore the original catalog binding.', description, media_type, digest)
                     if asset_id not in STARTERS or digest != STARTERS[asset_id][1] or media_type != MEDIA_TYPE:
                         return Result(sound_id, 'invalid', 'Restore the original catalog and package.', description, media_type, digest)
                     try:

@@ -56,5 +56,11 @@ with tempfile.TemporaryDirectory() as root:
     db.close()
     for _ in range(2):
         check(Catalog(legacy), every)
+    with sqlite3.connect(path) as db:
+        db.execute("DELETE FROM starter_bindings WHERE asset_id='school-bell-v2'")
+    for _ in range(2):
+        unresolved = Catalog(legacy)
+        assert unresolved.check('school-bell-v2').status == 'unknown'
+        assert unresolved.list()[0].status == 'unknown'
 
-print(f'ok: {len(every)} starters previewable from the installed wheel, fresh and upgraded; deleted seeds stay unavailable on restart')
+print(f'ok: {len(every)} starters previewable from the installed wheel, fresh and upgraded; deleted seeds and missing bindings fail closed on restart')
