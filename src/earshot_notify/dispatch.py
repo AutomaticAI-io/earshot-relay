@@ -65,7 +65,10 @@ class Dispatcher:
             return None, 'seat_unavailable'
         if not isinstance(target, Target) or target.exclusive is not True or type(target.public) is not bool or type(target.alarm_safe) is not bool:
             return None, 'seat_unavailable'
-        if action['urgency'] == 'alarm' and target.alarm_safe is not True:
+        # A static flag does not bind an exclusive reader or the producer's
+        # authority through the write. Until a fenced destination capability is
+        # implemented, no mapped alarm may cross this boundary.
+        if action['urgency'] == 'alarm':
             return None, 'target_refused'
         if speech is not None and target.public and not self.allow_public_speech:
             return None, 'privacy_refused'
