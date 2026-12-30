@@ -10,6 +10,7 @@ import fcntl
 import os
 
 from .admission import AdmissionError, AdmissionStore
+from .mapped_object import MappedObjectAdapter
 
 
 @dataclass(frozen=True)
@@ -21,12 +22,13 @@ class Target:
 
 
 class Dispatcher:
-    def __init__(self, store, catalog, *, seat_adapter=None, allow_public_speech=False):
+    def __init__(self, store, catalog, *, seat_adapter=None, mapped_capability=None, allow_public_speech=False):
         if not isinstance(store, AdmissionStore) or type(allow_public_speech) is not bool:
             raise TypeError('invalid dispatcher configuration')
         self.store = store
         self.catalog = catalog
         self.seat_adapter = seat_adapter
+        self.mapped_adapter = MappedObjectAdapter(mapped_capability) if mapped_capability is not None else None
         self.allow_public_speech = allow_public_speech
 
     @contextmanager
@@ -79,6 +81,8 @@ class Dispatcher:
         if mode not in ('none', 'title', 'summary') or (mode != 'none' and
                 (not isinstance(speech, str) or not speech.strip())) or (mode == 'none' and speech is not None):
             return 'failed', 'speech_missing'
+        if self.mapped_adapter is not None:
+            return self._send_mapped(action, speech)
         target, refusal = self._prepare(action, speech)
         if refusal:
             return 'failed', refusal
@@ -99,6 +103,32 @@ class Dispatcher:
         if result == 'accepted':
             return 'completed', 'transport_accepted'
         # A refusal is definite only if the adapter guarantees no effect.
+        if result == 'refused':
+            return 'failed', 'adapter_refused'
+        return 'unknown', 'effect_unknown'
+
+    def _send_mapped(self, action, speech):
+        adapter = self.mapped_adapter
+        if adapter is None:
+            return 'failed', 'seat_unavailable'
+        try:
+            asset = self.catalog.preview(action['sound_id'])
+        except Exception:
+            return 'failed', 'sound_unknown'
+        try:
+            if asset.status != 'available':
+                return 'failed', {'unavailable': 'sound_unavailable', 'invalid': 'sound_invalid'}.get(asset.status, 'sound_unknown')
+            envelope, refusal = adapter.prepare(action, asset, speech, self.allow_public_speech)
+            if refusal:
+                return 'failed', refusal
+        except Exception:
+            return 'failed', 'target_refused'
+        try:
+            result = adapter.send(envelope)
+        except Exception:
+            return 'unknown', 'effect_unknown'
+        if result == 'accepted':
+            return 'completed', 'transport_accepted'
         if result == 'refused':
             return 'failed', 'adapter_refused'
         return 'unknown', 'effect_unknown'
